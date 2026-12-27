@@ -27,7 +27,7 @@ export function renderMapImage(resource: TiledResource): HTMLCanvasElement {
       const offsets = tile.getGraphicsOffsets();
       tile.getGraphics().forEach((graphic, i) => {
         // animated tiles and the like are skipped; this is just a preview
-        if (!(graphic instanceof ex.Sprite) || !graphic.image.isLoaded()) {
+        if (!(graphic instanceof ex.Sprite) || !graphic.image.isLoaded) {
           return;
         }
         const { x, y, width: w, height: h } = graphic.sourceView;
