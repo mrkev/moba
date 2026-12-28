@@ -1,8 +1,7 @@
 import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
+import { Match, PLAYERS, teamOf } from "./match";
 import { abilityDef } from "./sim/abilities";
-import { botInput } from "./sim/bot";
-import { TICK_MS } from "./sim/constants";
 import { createGame } from "./sim/game";
 import { MapData } from "./sim/mapData";
 import { step } from "./sim/step";
@@ -43,9 +42,9 @@ export const riftTilemapResource = new TiledResource("./assets/rift/rift.tmx", {
   ),
 });
 
-// never simulate more than this much time in one frame, e.g. after the tab
-// was in the background
-const MAX_FRAME_MS = 250;
+// when catching up on more ticks than this at once, only show the effects of
+// the last ones
+const MAX_EVENT_TICKS = 30;
 
 const ABILITY_KEYS: Partial<Record<ex.Keys, AbilitySlot>> = {
   [ex.Keys.Q]: "q",
@@ -59,13 +58,11 @@ const LEVEL_TEXT = ex.Color.fromHex("#9ee7ff");
 
 // Runs the simulation on a fixed tick and renders its state.
 export class MainLevel extends ex.Scene {
-  private readonly playerId: PlayerId = 0;
-  private readonly team: Team = "blue";
-  private readonly botPlayerId: PlayerId = 1;
+  private match: Match | null = null;
   private map!: MapData;
-  private state!: GameState;
-  private accumulator = 0;
-  // input events since the last tick
+  // null until there is a match
+  private state: GameState | null = null;
+  // input events since the last frame
   private commands: Command[] = [];
   private shopOpen = false;
 
@@ -101,7 +98,9 @@ export class MainLevel extends ex.Scene {
       mapWidth,
       mapHeight
     );
-    this.newGame();
+    if (this.match) {
+      this.newGame(this.match);
+    }
 
     if (import.meta.env.DEV) {
       // for poking at the game from the devtools console
@@ -164,7 +163,24 @@ export class MainLevel extends ex.Scene {
     });
   }
 
-  private newGame() {
+  private get playerId(): PlayerId {
+    return this.match?.playerId ?? 0;
+  }
+
+  private get team(): Team {
+    return teamOf(this.playerId);
+  }
+
+  // Can be called before the scene is initialized; the game then starts once
+  // it is.
+  startMatch(match: Match) {
+    this.match = match;
+    if (this.isInitialized) {
+      this.newGame(match);
+    }
+  }
+
+  private newGame(match: Match) {
     for (const actor of [
       ...this.unitActors.values(),
       ...this.projectileActors.values(),
@@ -176,14 +192,11 @@ export class MainLevel extends ex.Scene {
     this.projectileActors.clear();
     this.zoneActors.clear();
     this.commands = [];
-    this.accumulator = 0;
     this.shopOpen = false;
 
-    this.state = createGame(this.map, [
-      { playerId: this.playerId, team: this.team, champion: "cavegirl2" },
-      { playerId: this.botPlayerId, team: "red", champion: "caveman2" },
-    ]);
-    this.syncView([], 0);
+    this.match = match;
+    this.state = createGame(this.map, PLAYERS);
+    this.syncView(this.state, [], 0);
     this.lockCamera();
     this.updateHud();
   }
@@ -201,7 +214,7 @@ export class MainLevel extends ex.Scene {
   }
 
   override onPostDraw(): void {
-    if (this.minimap && this.minimapCanvas) {
+    if (this.state && this.minimap && this.minimapCanvas) {
       this.minimap.draw(
         this.minimapCanvas,
         this.state,
@@ -212,6 +225,10 @@ export class MainLevel extends ex.Scene {
   }
 
   override onPreUpdate(game: ex.Engine, elapsed: number): void {
+    const { state, match } = this;
+    if (state == null || match == null) {
+      return;
+    }
     const keyboard = game.input.keyboard;
     const move = { x: 0, y: 0 };
     if (keyboard.isHeld(ex.Keys.Left)) move.x -= 1;
@@ -219,21 +236,20 @@ export class MainLevel extends ex.Scene {
     if (keyboard.isHeld(ex.Keys.Up)) move.y -= 1;
     if (keyboard.isHeld(ex.Keys.Down)) move.y += 1;
 
+    match.setLocalInput(move, this.commands);
+    this.commands = [];
+
     const events: SimEvent[] = [];
-    this.accumulator += Math.min(elapsed, MAX_FRAME_MS);
-    while (this.accumulator >= TICK_MS) {
-      events.push(
-        ...step(this.state, this.map, {
-          [this.playerId]: { move, commands: this.commands },
-          [this.botPlayerId]: botInput(this.state, this.botPlayerId),
-        })
-      );
-      this.commands = [];
-      this.accumulator -= TICK_MS;
+    for (let left = match.ticksDue(elapsed); left > 0; left--) {
+      const tickEvents = step(state, this.map, match.nextInputs(state));
+      match.afterTick(state);
+      if (left <= MAX_EVENT_TICKS) {
+        events.push(...tickEvents);
+      }
     }
-    this.syncView(events, elapsed);
+    this.syncView(state, events, elapsed);
     if (game.isDebug) {
-      drawSimDebug(this.state, this.map);
+      drawSimDebug(state, this.map);
     }
     this.updateHud();
   }
@@ -243,7 +259,7 @@ export class MainLevel extends ex.Scene {
   // casts an ability where the champion is facing (there's no cursor on
   // the map when clicking the HUD)
   cast(slot: AbilitySlot) {
-    const champion = championOf(this.state, this.playerId);
+    const champion = this.state && championOf(this.state, this.playerId);
     if (champion) {
       const reach = Math.max(abilityDef(champion, slot).range, 1);
       this.commands.push({
@@ -282,7 +298,7 @@ export class MainLevel extends ex.Scene {
   }
 
   restart() {
-    this.newGame();
+    this.match?.restart();
   }
 
   // The minimap. Points on it are fractions of its width and height.
@@ -349,7 +365,7 @@ export class MainLevel extends ex.Scene {
   }
 
   private ownChampionActor(): UnitActor | null {
-    const champion = championOf(this.state, this.playerId);
+    const champion = this.state && championOf(this.state, this.playerId);
     const actor = champion && this.unitActors.get(champion.id);
     return actor instanceof UnitActor ? actor : null;
   }
@@ -380,9 +396,7 @@ export class MainLevel extends ex.Scene {
     }
   }
 
-  private syncView(events: SimEvent[], elapsed: number) {
-    const state = this.state;
-
+  private syncView(state: GameState, events: SimEvent[], elapsed: number) {
     this.syncActors(
       state.units,
       this.unitActors,
