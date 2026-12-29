@@ -7,6 +7,7 @@ import { TouchHUD } from "./TouchHUD";
 import { AbilityHud } from "./view/hud";
 import { formatTime, preventFocus } from "./view/hudText";
 import { CHAMPION_FACESETS } from "./view/sprites";
+import { statColor } from "./view/stats";
 
 function AbilityButton({
   ability,
@@ -69,19 +70,19 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
   return (
     <div className="hud">
       <div className="hud-panel hud-stats">
-        <span title="Attack damage">
+        <span title="Attack damage" style={{ color: statColor("attackDamage") }}>
           <i className="ri-sword-fill"></i> {hud.stats.attackDamage}
         </span>
-        <span title="Ability power">
+        <span title="Ability power" style={{ color: statColor("abilityPower") }}>
           <i className="ri-fire-fill"></i> {hud.stats.abilityPower}
         </span>
-        <span title="Armor">
+        <span title="Armor" style={{ color: statColor("armor") }}>
           <i className="ri-shield-fill"></i> {hud.stats.armor}
         </span>
-        <span title="Move speed">
+        <span title="Move speed" style={{ color: statColor("moveSpeed") }}>
           <i className="ri-run-fill"></i> {hud.stats.moveSpeed}
         </span>
-        <span title="Attacks per second">
+        <span title="Attacks per second" style={{ color: statColor("attackSpeed") }}>
           <i className="ri-timer-flash-line"></i> {hud.stats.attackSpeed}
         </span>
       </div>

@@ -3,6 +3,7 @@ import * as ex from "excalibur";
 import { Champion, GameState, PlayerId, Team } from "../sim/types";
 import { Vec } from "../sim/vec";
 import { championOf, isHidden, isVulnerable } from "../sim/world";
+import { isTouch } from "../touch";
 
 const TEAM_COLORS: Record<Team, string> = {
   blue: "#4aa3ff",
@@ -51,6 +52,25 @@ export function renderMapImage(resource: TiledResource): HTMLCanvasElement {
     }
   }
   return canvas;
+}
+
+// a white cross on green
+function drawHealthPack(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  // the minimap is shown a lot smaller on phones
+  const radius = isTouch() ? 9 : 6.5;
+  const arm = radius * 0.62;
+  const thickness = radius * 0.45;
+  ctx.fillStyle = "#12a150";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = radius * 0.22;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(x - arm, y - thickness / 2, arm * 2, thickness);
+  ctx.fillRect(x - thickness / 2, y - arm, thickness, arm * 2);
 }
 
 // The minimap: the map, everything on it, and what the camera sees.
@@ -106,13 +126,6 @@ export class Minimap {
       ctx.stroke();
     }
 
-    for (const relic of state.relics) {
-      if (state.tick >= relic.readyTick) {
-        ctx.fillStyle = "#5ad65a";
-        ctx.fillRect(px(relic.pos.x) - 2, py(relic.pos.y) - 2, 4, 4);
-      }
-    }
-
     for (const unit of state.units) {
       if (unit.kind === "structure") {
         const size = unit.structure === "nexus" ? 9 : 6;
@@ -141,6 +154,12 @@ export class Minimap {
       } else if (unit.kind === "minion") {
         ctx.fillStyle = TEAM_COLORS[unit.team];
         ctx.fillRect(px(unit.pos.x) - 1, py(unit.pos.y) - 1, 2, 2);
+      }
+    }
+
+    for (const relic of state.relics) {
+      if (state.tick >= relic.readyTick) {
+        drawHealthPack(ctx, px(relic.pos.x), py(relic.pos.y));
       }
     }
 

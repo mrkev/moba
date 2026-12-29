@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { audio, useMuted } from "./audio";
 import type { MainLevel } from "./MainLevel";
 import { ITEM_IDS, ITEMS } from "./sim/items";
-import { EMOTES } from "./sim/types";
+import { EMOTES, ItemId } from "./sim/types";
 import { useTouch } from "./touch";
 import { HudState } from "./view/hud";
 import { CHAMPION_FACESETS, emoteSrc } from "./view/sprites";
+import { statColor } from "./view/stats";
 import {
   describeItem,
   formatTime,
   ITEM_ICONS,
+  itemColor,
+  itemEffects,
+  itemStatTexts,
   preventFocus,
 } from "./view/hudText";
 
@@ -38,6 +42,12 @@ export function Meter({
   );
 }
 
+function ItemIcon({ item }: { item: ItemId }) {
+  return (
+    <i className={ITEM_ICONS[item]} style={{ color: itemColor(item) }}></i>
+  );
+}
+
 export function Items({ hud, level }: { hud: HudState; level: MainLevel }) {
   return (
     <div className="hud-items">
@@ -56,7 +66,7 @@ export function Items({ hud, level }: { hud: HudState; level: MainLevel }) {
               : undefined
           }
         >
-          {item && <i className={ITEM_ICONS[item]}></i>}
+          {item && <ItemIcon item={item} />}
         </button>
       ))}
     </div>
@@ -80,10 +90,18 @@ export function Shop({ hud, level }: { hud: HudState; level: MainLevel }) {
       {touch && <Items hud={hud} level={level} />}
       {ITEM_IDS.map((id) => (
         <div className="hud-shop-row" key={id}>
-          <i className={ITEM_ICONS[id]}></i>
+          <ItemIcon item={id} />
           <div>
             <div>{ITEMS[id].name}</div>
-            <div className="hud-dim">{describeItem(id)}</div>
+            <div>
+              {itemStatTexts(id).map(({ stat, text }, i) => (
+                <span key={stat}>
+                  {i > 0 && ", "}
+                  <span style={{ color: statColor(stat) }}>{text}</span>
+                </span>
+              ))}
+            </div>
+            <div className="hud-dim">{itemEffects(id)}</div>
           </div>
           <span className="hud-gold">{ITEMS[id].cost}</span>
           <button

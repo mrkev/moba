@@ -6,6 +6,13 @@
   --hp: #3fbf5a;
   --mana: #3f8cff;
   --xp: #b27aff;
+  --stat-attackDamage: #ff9a4d;
+  --stat-abilityPower: #bd93ff;
+  --stat-armor: #fff07a;
+  --stat-maxHp: #5fd47a;
+  --stat-maxMana: #62a8ff;
+  --stat-attackSpeed: #55e0cf;
+  --stat-moveSpeed: #f3e3c6;
   color: rgba(255, 255, 255, 0.92);
   font-size: 12px;
   line-height: 1.3;

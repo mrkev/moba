@@ -9,6 +9,7 @@ import {
   AbilitySlot,
   ChampionName,
   GameState,
+  ItemId,
   PlayerInput,
 } from "./types";
 import { championOf, isHidden } from "./world";
@@ -169,4 +170,35 @@ test("a kick pushes away, and walls stop dashes", () => {
   run(wall.state, map, 60);
   expect(wall.champ.pos.y).toBeGreaterThan(144);
   expect(wall.champ.dash).toBeNull();
+});
+
+test.each(
+  CHAMPION_NAMES.flatMap((name) =>
+    ABILITY_SLOTS.map((slot) => [name, slot, KITS[name][slot].name] as const)
+  )
+)("%s %s: %s grows with the stats it says", (name, slot) => {
+  // everything it does that could be more of
+  const strength = (item: ItemId | null) => {
+    const { state, champ, enemy } = duel(name, 24);
+    champ.items[0] = item;
+    run(state, map, 1);
+    champ.mana = champ.maxMana;
+    champ.hp = champ.maxHp / 4;
+    cast(state, slot, enemy.pos);
+    const shield = getEffect(champ, "shield")?.amount ?? 0;
+    const empowered = getEffect(champ, "empowered")?.damage ?? 0;
+    run(state, map, seconds(3.2));
+    const { championDamage, healing } = champ.stats;
+    return championDamage + healing + shield + empowered;
+  };
+  const items = {
+    attackDamage: "bfSword",
+    abilityPower: "largeRod",
+    maxHp: "giantsBelt",
+  } as const;
+  const without = strength(null);
+  const grows = Object.entries(items)
+    .filter(([, item]) => Math.abs(strength(item) - without) > 1)
+    .map(([stat]) => stat);
+  expect(grows.sort()).toEqual([...(KITS[name][slot].scaling ?? [])].sort());
 });

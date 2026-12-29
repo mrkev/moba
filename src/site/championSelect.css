@@ -221,7 +221,6 @@
 
 .select-stats .bar div {
   height: 100%;
-  background: var(--gold);
 }
 
 .select-abilities {
@@ -243,7 +242,7 @@
 .select-abilities i {
   font-size: 20px;
   line-height: 1;
-  color: var(--gold);
+  color: #c8ccd4;
 }
 
 .select-actions {

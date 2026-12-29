@@ -1,3 +1,4 @@
+import { ItemStats } from "./items";
 import {
   addEffect,
   applyHit,
@@ -48,6 +49,8 @@ export interface AbilityDef {
   name: string;
   description: string;
   maxRank: number;
+  // stats that make it stronger, the most important first
+  scaling?: (keyof ItemStats)[];
   // per rank
   cooldown: number[]; // seconds
   manaCost: number[];
@@ -217,6 +220,7 @@ const CAVEGIRL: Kit = {
     description: "Hurl a rock that damages and slows the first enemy hit.",
     cooldown: ranks(7, 5),
     manaCost: ranks(40, 60),
+    scaling: ["abilityPower"],
     targeting: "direction",
     range: 160,
     radius: 4,
@@ -275,6 +279,7 @@ const CAVEGIRL: Kit = {
     description:
       "Call down a meteor that lands after a second, " +
       "hitting every enemy in the area.",
+    scaling: ["abilityPower"],
     targeting: "point",
     range: 140,
     radius: 32,
@@ -299,6 +304,7 @@ const CAVEMAN: Kit = {
     description: "Swing a club at everyone in front, stunning them briefly.",
     cooldown: ranks(9, 7),
     manaCost: ranks(45, 65),
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 34,
     radius: 14,
@@ -317,6 +323,7 @@ const CAVEMAN: Kit = {
     description: "Eat some meat. Heals right away, and a bit more after.",
     cooldown: ranks(20, 14),
     manaCost: same(60),
+    scaling: ["abilityPower", "maxHp"],
     targeting: "self",
     range: 0,
     radius: 0,
@@ -338,6 +345,7 @@ const CAVEMAN: Kit = {
     description: "Charge ahead, knocking enemies out of the way.",
     cooldown: ranks(15, 11),
     manaCost: same(60),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 80,
     radius: 10,
@@ -358,6 +366,7 @@ const CAVEMAN: Kit = {
     ...ultimate,
     name: "Ground Slam",
     description: "Jump on the ground, stunning everyone around for a second.",
+    scaling: ["attackDamage"],
     targeting: "self",
     range: 48,
     radius: 48,
@@ -386,6 +395,7 @@ const HUNTER: Kit = {
     description: "An arrow that goes through everyone in its way.",
     cooldown: ranks(8, 6),
     manaCost: ranks(45, 65),
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 200,
     radius: 5,
@@ -413,6 +423,7 @@ const HUNTER: Kit = {
       "Up to three at a time.",
     cooldown: ranks(14, 10),
     manaCost: same(50),
+    scaling: ["abilityPower"],
     targeting: "point",
     range: 90,
     radius: 10,
@@ -443,6 +454,7 @@ const HUNTER: Kit = {
     description: "Roll a short distance. The next attack hits harder.",
     cooldown: ranks(9, 5),
     manaCost: same(40),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 46,
     radius: 0,
@@ -464,6 +476,7 @@ const HUNTER: Kit = {
     name: "Arrow of the North",
     description:
       "An arrow that crosses the whole map and stuns the first champion hit.",
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 1400,
     radius: 9,
@@ -510,6 +523,7 @@ const KNIGHT: Kit = {
     description: "A shield that takes damage in your place for 3 seconds.",
     cooldown: ranks(16, 12),
     manaCost: same(60),
+    scaling: ["maxHp"],
     targeting: "self",
     range: 0,
     radius: 0,
@@ -528,6 +542,7 @@ const KNIGHT: Kit = {
     description: "Rush ahead until you hit a champion, slowing them.",
     cooldown: ranks(15, 11),
     manaCost: same(60),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 100,
     radius: 8,
@@ -549,6 +564,7 @@ const KNIGHT: Kit = {
     ...ultimate,
     name: "Whirlwind",
     description: "Spin for 3 seconds, hitting everyone around you.",
+    scaling: ["attackDamage"],
     targeting: "self",
     range: 34,
     radius: 34,
@@ -576,6 +592,7 @@ const SAMURAI: Kit = {
     description: "A sweeping cut with more reach than any attack.",
     cooldown: ranks(7, 5),
     manaCost: ranks(35, 55),
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 46,
     radius: 14,
@@ -612,6 +629,7 @@ const SAMURAI: Kit = {
     description: "Dash through enemies, cutting each of them.",
     cooldown: ranks(13, 9),
     manaCost: same(50),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 78,
     radius: 8,
@@ -632,6 +650,7 @@ const SAMURAI: Kit = {
     name: "Final Cut",
     description:
       "One heavy strike. Double damage to enemies below 35% health.",
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 38,
     radius: 12,
@@ -653,6 +672,7 @@ const NINJA: Kit = {
     description: "Throw three shuriken in a fan.",
     cooldown: ranks(7, 5),
     manaCost: ranks(40, 60),
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 120,
     radius: 5,
@@ -712,6 +732,7 @@ const NINJA: Kit = {
       "The next attack hits harder.",
     cooldown: ranks(13, 9),
     manaCost: same(50),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 90,
     radius: 0,
@@ -748,6 +769,7 @@ const NINJA: Kit = {
     description:
       "Mark a champion for 3 seconds. Then the mark goes off, harder the " +
       "more you hurt them in the meantime.",
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 80,
     radius: 20,
@@ -777,6 +799,7 @@ const SORCERER: Kit = {
     description: "Damages the first enemy hit and sets them on fire.",
     cooldown: ranks(6, 4),
     manaCost: ranks(45, 75),
+    scaling: ["abilityPower"],
     targeting: "direction",
     range: 170,
     radius: 6,
@@ -804,6 +827,7 @@ const SORCERER: Kit = {
     description: "Ice that hurts and slows everyone on it for 4 seconds.",
     cooldown: ranks(15, 11),
     manaCost: ranks(60, 80),
+    scaling: ["abilityPower"],
     targeting: "point",
     range: 120,
     radius: 28,
@@ -841,6 +865,7 @@ const SORCERER: Kit = {
     ...ultimate,
     name: "Lightning Storm",
     description: "Lightning strikes an area again and again for 3 seconds.",
+    scaling: ["abilityPower"],
     targeting: "point",
     range: 140,
     radius: 42,
@@ -867,6 +892,7 @@ const MONK: Kit = {
     description: "A strike that slows whoever is in front.",
     cooldown: ranks(7, 5),
     manaCost: ranks(35, 55),
+    scaling: ["attackDamage"],
     targeting: "direction",
     range: 32,
     radius: 12,
@@ -885,6 +911,7 @@ const MONK: Kit = {
     description: "Heal over 4 seconds, even while fighting.",
     cooldown: ranks(18, 13),
     manaCost: ranks(60, 80),
+    scaling: ["abilityPower"],
     targeting: "self",
     range: 0,
     radius: 0,
@@ -904,6 +931,7 @@ const MONK: Kit = {
     description: "Leap at an enemy and kick them away.",
     cooldown: ranks(14, 10),
     manaCost: same(50),
+    scaling: ["attackDamage"],
     targeting: "point",
     range: 84,
     radius: 8,
@@ -926,6 +954,7 @@ const MONK: Kit = {
     name: "Sanctuary",
     description:
       "A circle that heals allies and hurts enemies in it for 5 seconds.",
+    scaling: ["attackDamage", "abilityPower"],
     targeting: "self",
     range: 50,
     radius: 50,

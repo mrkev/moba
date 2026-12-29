@@ -1,5 +1,6 @@
-import { ITEMS, ItemPassives, ItemStats } from "../sim/items";
+import { ITEMS, ItemPassives } from "../sim/items";
 import { ItemId } from "../sim/types";
+import { STAT_NAMES, StatName, statColor } from "./stats";
 
 export const ITEM_ICONS: Record<ItemId, string> = {
   longSword: "ri-sword-line",
@@ -21,16 +22,6 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   sandClock: "ri-hourglass-line",
 };
 
-const STAT_LABELS: Record<keyof ItemStats, (n: number) => string> = {
-  attackDamage: (n) => `+${n} attack damage`,
-  abilityPower: (n) => `+${n} ability power`,
-  armor: (n) => `+${n} armor`,
-  maxHp: (n) => `+${n} health`,
-  maxMana: (n) => `+${n} mana`,
-  attackSpeed: (n) => `+${Math.round(n * 100)}% attack speed`,
-  moveSpeed: (n) => `+${n} move speed`,
-};
-
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 const PASSIVE_LABELS: Record<keyof ItemPassives, (n: number) => string> = {
@@ -45,16 +36,29 @@ const PASSIVE_LABELS: Record<keyof ItemPassives, (n: number) => string> = {
   haste: (n) => `Abilities come back ${percent(n)} sooner.`,
 };
 
-export function describeItem(id: ItemId) {
-  const { stats, passive = {} } = ITEMS[id];
-  const parts = Object.entries(stats).map(([stat, n]) =>
-    STAT_LABELS[stat as keyof ItemStats](n)
-  );
-  const effects = Object.entries(passive).map(([key, n]) =>
-    PASSIVE_LABELS[key as keyof ItemPassives](n)
-  );
-  return [parts.join(", "), ...effects].join(". ");
+export function itemStatTexts(id: ItemId): { stat: StatName; text: string }[] {
+  return Object.entries(ITEMS[id].stats).map(([key, n]) => {
+    const stat = key as StatName;
+    const amount = stat === "attackSpeed" ? percent(n) : n;
+    return { stat, text: `+${amount} ${STAT_NAMES[stat]}` };
+  });
 }
+
+export function itemEffects(id: ItemId): string {
+  return Object.entries(ITEMS[id].passive ?? {})
+    .map(([key, n]) => PASSIVE_LABELS[key as keyof ItemPassives](n))
+    .join(" ");
+}
+
+export function describeItem(id: ItemId): string {
+  const stats = itemStatTexts(id)
+    .map(({ text }) => text)
+    .join(", ");
+  return [stats, itemEffects(id)].filter(Boolean).join(". ");
+}
+
+// that of the stat it's mostly for
+export const itemColor = (id: ItemId) => statColor(itemStatTexts(id)[0].stat);
 
 export function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);

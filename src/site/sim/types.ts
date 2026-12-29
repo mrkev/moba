@@ -13,7 +13,7 @@ export type ChampionName =
   | "ninja"
   | "sorcerer"
   | "monk";
-export const BOT_LEVELS = ["easy", "normal", "hard"] as const;
+export const BOT_LEVELS = ["superEasy", "easy", "normal", "hard"] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 export type MinionType = "melee" | "caster";
 export type AbilitySlot = "q" | "w" | "e" | "r";

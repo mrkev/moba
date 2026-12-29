@@ -187,9 +187,20 @@ interface Skill {
   // aims where enemies will be, uses abilities on minions, and keeps its
   // distance as a ranged champion
   clever: boolean;
+  // for trying things out on: farms and hits back, but never uses abilities,
+  // shops, runs away or goes for structures
+  passive?: boolean;
 }
 
 const SKILLS: Record<BotLevel, Skill> = {
+  superEasy: {
+    think: 45,
+    nerve: Infinity,
+    reach: 0,
+    castEvery: 1,
+    clever: false,
+    passive: true,
+  },
   easy: { think: 24, nerve: 1.3, reach: 20, castEvery: 5, clever: false },
   normal: { think: 9, nerve: 0.95, reach: 50, castEvery: 2, clever: false },
   hard: { think: 4, nerve: 0.8, reach: 80, castEvery: 1, clever: true },
@@ -259,7 +270,11 @@ export function botInput(
     commands.push({ type: "levelAbility", slot: toLevel });
   }
 
-  if (canShop(state, champ) && champ.items.includes(null)) {
+  if (
+    !skill.passive &&
+    canShop(state, champ) &&
+    champ.items.includes(null)
+  ) {
     const build = BUILDS[champ.champion];
     const owned = champ.items.filter((i) => i != null);
     const next = build.find(
@@ -291,6 +306,7 @@ export function botInput(
       .sort((a, b) => a.hp - b.hp)[0] ?? null;
 
   const mayCast =
+    !skill.passive &&
     Math.floor((state.tick + playerId) / skill.think) % skill.castEvery === 0;
   const cast = (slot: AbilitySlot, target: Vec) => {
     commands.push({ type: "cast", slot, target: { ...target } });
@@ -336,7 +352,11 @@ export function botInput(
     return input;
   }
   // nowhere to go to heal: get a relic if there is one, or stay out of reach
-  if (!state.rules.recall && champ.hp < champ.maxHp * 0.4) {
+  if (
+    !skill.passive &&
+    !state.rules.recall &&
+    champ.hp < champ.maxHp * 0.4
+  ) {
     const relic = state.relics
       .filter(
         (r) => state.tick >= r.readyTick && !dangerous(state, champ, r.pos)
@@ -354,7 +374,11 @@ export function botInput(
       return input;
     }
   }
-  if (state.rules.recall && champ.hp < champ.maxHp * 0.3) {
+  if (
+    !skill.passive &&
+    state.rules.recall &&
+    champ.hp < champ.maxHp * 0.3
+  ) {
     if (nearbyEnemyChampion == null && !dangerous(state, champ, champ.pos)) {
       commands.push({ type: "recall" });
     } else {
@@ -389,6 +413,7 @@ export function botInput(
         u.kind === "champion" &&
         edgeDistance(champ, u) <= range + skill.reach &&
         !dangerous(state, champ, attackSpot(champ, u)) &&
+        !skill.passive &&
         worthIt(u)
     )
     .sort((a, b) => a.hp - b.hp)[0];
@@ -441,6 +466,7 @@ export function botInput(
   }
 
   const outmatched =
+    !skill.passive &&
     nearbyEnemyChampion != null &&
     odds < skill.nerve * 0.7 &&
     distance(nearbyEnemyChampion.pos, champ.pos) < 80;
@@ -461,7 +487,10 @@ export function botInput(
     .sort((a, b) => a.hp - b.hp)[0];
   const structure = enemies.find(
     (u): u is Structure =>
-      u.kind === "structure" && isVulnerable(state, u) && reachable(u)
+      !skill.passive &&
+      u.kind === "structure" &&
+      isVulnerable(state, u) &&
+      reachable(u)
   );
   // nobody around to defend it: go for the structure
   const target =

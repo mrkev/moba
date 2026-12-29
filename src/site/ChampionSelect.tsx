@@ -24,16 +24,34 @@ import {
 } from "./sim/types";
 import { ABILITY_ICONS } from "./view/abilityIcons";
 import { CHAMPION_FACESETS } from "./view/sprites";
+import { STAT_NAMES, statColor } from "./view/stats";
 
-const STATS: { label: string; of: (def: ChampionDef) => number }[] = [
-  { label: "Health", of: (def) => def.base.maxHp * (1 + def.base.armor / 100) },
+const STATS: {
+  label: string;
+  color: string;
+  of: (def: ChampionDef) => number;
+}[] = [
+  {
+    label: "Health",
+    color: statColor("maxHp"),
+    of: (def) => def.base.maxHp * (1 + def.base.armor / 100),
+  },
   {
     label: "Attacks",
+    color: statColor("attackDamage"),
     of: (def) => def.base.attackDamage * def.base.attackSpeed,
   },
-  { label: "Abilities", of: (def) => 40 + def.base.abilityPower },
-  { label: "Range", of: (def) => def.attackRange },
-  { label: "Speed", of: (def) => def.moveSpeed - 45 },
+  {
+    label: "Abilities",
+    color: statColor("abilityPower"),
+    of: (def) => 40 + def.base.abilityPower,
+  },
+  { label: "Range", color: "#c8ccd4", of: (def) => def.attackRange },
+  {
+    label: "Speed",
+    color: statColor("moveSpeed"),
+    of: (def) => def.moveSpeed - 45,
+  },
 ];
 
 // compared to the champion who's best at it
@@ -47,11 +65,16 @@ function Details({ champion }: { champion: ChampionName }) {
     <>
       <div>{def.description}</div>
       <div className="select-stats">
-        {STATS.map(({ label, of }, i) => (
+        {STATS.map(({ label, color, of }, i) => (
           <div key={label}>
             <span className="hud-dim">{label}</span>
             <div className="bar">
-              <div style={{ width: `${(of(def) / BEST[i]) * 100}%` }} />
+              <div
+                style={{
+                  width: `${(of(def) / BEST[i]) * 100}%`,
+                  background: color,
+                }}
+              />
             </div>
           </div>
         ))}
@@ -59,10 +82,27 @@ function Details({ champion }: { champion: ChampionName }) {
       <ul className="select-abilities">
         {Object.entries(KITS[champion]).map(([slot, ability]) => (
           <li key={slot}>
-            <i className={ABILITY_ICONS[champion][slot as AbilitySlot]}></i>
+            <i
+              className={ABILITY_ICONS[champion][slot as AbilitySlot]}
+              style={{
+                color: ability.scaling && statColor(ability.scaling[0]),
+              }}
+            ></i>
             <div>
               <b>{ability.name}</b>{" "}
-              <span className="hud-dim">{ability.description}</span>
+              <span className="hud-dim">
+                {ability.description}
+                {ability.scaling && " Grows with "}
+                {ability.scaling?.map((stat, i) => (
+                  <span key={stat}>
+                    {i > 0 && " and "}
+                    <span style={{ color: statColor(stat) }}>
+                      {STAT_NAMES[stat]}
+                    </span>
+                  </span>
+                ))}
+                {ability.scaling && "."}
+              </span>
             </div>
           </li>
         ))}
@@ -72,6 +112,7 @@ function Details({ champion }: { champion: ChampionName }) {
 }
 
 const BOT_NAMES: Record<BotLevel, string> = {
+  superEasy: "Super easy bot",
   easy: "Easy bot",
   normal: "Normal bot",
   hard: "Hard bot",
