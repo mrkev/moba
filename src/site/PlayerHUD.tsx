@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import "./hud.css";
 import { EndScreen, Items, Meter, Minimap, Shop } from "./HudParts";
 import type { MainLevel } from "./MainLevel";
-import { IS_TOUCH } from "./touch";
+import { useTouch } from "./touch";
 import { TouchHUD } from "./TouchHUD";
 import { AbilityHud } from "./view/hud";
 import { ABILITY_ICONS, formatTime, preventFocus } from "./view/hudText";
@@ -58,10 +58,11 @@ function AbilityButton({
 
 export function PlayerHUD({ level }: { level: MainLevel }) {
   const hud = useSyncExternalStore(level.subscribe, level.getHud);
+  const touch = useTouch();
   if (hud == null) {
     return null;
   }
-  if (IS_TOUCH) {
+  if (touch) {
     return <TouchHUD hud={hud} level={level} />;
   }
 

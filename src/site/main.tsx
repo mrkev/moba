@@ -6,9 +6,12 @@ import { App } from "./App";
 import { GameApp } from "./GameApp";
 import "./index.css";
 import { Netplay } from "./Netplay";
-import { IS_TOUCH } from "./touch";
+import { isTouch, onTouchChange } from "./touch";
 
-document.documentElement.classList.toggle("touch", IS_TOUCH);
+const markTouch = () =>
+  document.documentElement.classList.toggle("touch", isTouch());
+markTouch();
+onTouchChange(markTouch);
 
 const game = new GameApp();
 

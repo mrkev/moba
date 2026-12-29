@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { MainLevel } from "./MainLevel";
 import { ITEM_IDS, ITEMS } from "./sim/items";
-import { IS_TOUCH } from "./touch";
+import { useTouch } from "./touch";
 import { HudState } from "./view/hud";
 import {
   describeItem,
@@ -61,6 +61,7 @@ export function Items({ hud, level }: { hud: HudState; level: MainLevel }) {
 }
 
 export function Shop({ hud, level }: { hud: HudState; level: MainLevel }) {
+  const touch = useTouch();
   const full = !hud.items.includes(null);
   return (
     <div className="hud-panel hud-shop">
@@ -69,11 +70,11 @@ export function Shop({ hud, level }: { hud: HudState; level: MainLevel }) {
         <span className="hud-dim">
           {hud.canShop ? "" : "Go back to base to buy · "}
           <button onMouseDown={preventFocus} onClick={() => level.toggleShop()}>
-            Close{IS_TOUCH ? "" : " (P)"}
+            Close{touch ? "" : " (P)"}
           </button>
         </span>
       </div>
-      {IS_TOUCH && <Items hud={hud} level={level} />}
+      {touch && <Items hud={hud} level={level} />}
       {ITEM_IDS.map((id) => (
         <div className="hud-shop-row" key={id}>
           <i className={ITEM_ICONS[id]}></i>

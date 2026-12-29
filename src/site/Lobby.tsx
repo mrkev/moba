@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AppState, GameApp } from "./GameApp";
 import "./hud.css";
-import { IS_TOUCH } from "./touch";
+import { useTouch } from "./touch";
 
 export function Menu({ game }: { game: GameApp }) {
   return (
@@ -17,6 +17,7 @@ export function Menu({ game }: { game: GameApp }) {
 
 function InviteLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
+  const touch = useTouch();
   return (
     <div className="hud-invite">
       <input
@@ -36,7 +37,7 @@ function InviteLink({ url }: { url: string }) {
       >
         {copied ? "Copied" : "Copy"}
       </button>
-      {IS_TOUCH && "share" in navigator && (
+      {touch && "share" in navigator && (
         <button
           onClick={() => {
             navigator.share({ title: "Play MOBA with me", url }).catch(() => {

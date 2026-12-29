@@ -26,7 +26,7 @@ import {
   isVulnerable,
   unitAt,
 } from "./sim/world";
-import { IS_TOUCH } from "./touch";
+import { isTouch, onTouchChange } from "./touch";
 import {
   ExplosionActor,
   FloatingText,
@@ -65,7 +65,8 @@ const ABILITY_KEYS: Partial<Record<ex.Keys, AbilitySlot>> = {
 
 // The map fills the window. This is how much of it shows along the shorter
 // side, in px; the longer side shows more.
-const VIEW_SIZE = IS_TOUCH ? 190 : 250;
+const VIEW_SIZE = 250;
+const TOUCH_VIEW_SIZE = 190;
 // a tap on the attack button holds still this long, enough to get a hit in
 const ATTACK_TAP_MS = 150;
 // If the champion isn't attacking this long after being told to (it dashed, for
@@ -145,10 +146,9 @@ export class MainLevel extends ex.Scene {
     game.debug.collider.showGeometry = false;
     game.debug.tilemap.showColliderGeometry = false;
 
-    if (IS_TOUCH) {
-      this.add(this.aimOverlay);
-    }
+    this.add(this.aimOverlay);
     this.fitCamera(game);
+    onTouchChange(() => this.fitCamera(game));
     game.screen.events.on("resize", () => this.fitCamera(game));
 
     // right-click is for moving, not the browser's menu
@@ -244,7 +244,8 @@ export class MainLevel extends ex.Scene {
 
   private fitCamera(game: ex.Engine) {
     const { width, height } = game.screen.resolution;
-    this.camera.zoom = (Math.min(width, height) / VIEW_SIZE) * this.wheelZoom;
+    const viewSize = isTouch() ? TOUCH_VIEW_SIZE : VIEW_SIZE;
+    this.camera.zoom = (Math.min(width, height) / viewSize) * this.wheelZoom;
   }
 
   // follows the player's champion, without showing past the map's edges
@@ -298,9 +299,10 @@ export class MainLevel extends ex.Scene {
       }
     }
     this.syncView(state, events, elapsed);
-    if (IS_TOUCH) {
-      this.aimOverlay.sync(state, championOf(state, this.playerId));
-    }
+    this.aimOverlay.sync(
+      state,
+      isTouch() ? championOf(state, this.playerId) : null
+    );
     if (game.isDebug) {
       drawSimDebug(state, this.map);
     }
