@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import "./hud.css";
-import { Announcer, EndScreen, Items, Meter, Minimap, MuteButton, Shop } from "./HudParts";
+import { Announcer, EndScreen, Items, Meter, Minimap, MuteButton, Shop, SocialButton } from "./HudParts";
 import type { MainLevel } from "./MainLevel";
 import { useTouch } from "./touch";
 import { TouchHUD } from "./TouchHUD";
@@ -100,7 +100,7 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
           </label>
         </div>
         {hud.scores.map((s) => (
-          <div className="hud-score-row" key={s.champion + s.team}>
+          <div className="hud-score-row" key={s.playerId}>
             <img
               src={CHAMPION_FACESETS[s.champion]}
               width={16}
@@ -110,7 +110,8 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
                 filter: s.dead ? "grayscale(1)" : undefined,
               }}
             />
-            <span className={`team-${s.team}`}>lvl {s.level}</span>
+            <span className={`team-${s.team} hud-name`}>{s.name}</span>
+            <span>{s.level}</span>
             <span>
               {s.kills}/{s.deaths}
             </span>
@@ -183,6 +184,7 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
             >
               Shop (P)
             </button>
+            <SocialButton level={level} />
             <MuteButton />
             {hud.canRecall && (
               <button onMouseDown={preventFocus} onClick={() => level.recall()}>

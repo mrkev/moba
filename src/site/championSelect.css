@@ -38,15 +38,95 @@
   font-size: 18px;
 }
 
-.select-picks {
+.select-teams {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
-  align-items: stretch;
 }
 
-.select-picks > span {
-  align-self: center;
+.select-teams > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.select-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.select-settings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+.select-options {
+  display: flex;
+}
+
+.select-options button {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 0;
+  border: 1px solid var(--panel-border);
+}
+
+.select-options button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.select-options button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.select-options button.chosen {
+  color: #111;
+  background: var(--gold);
+}
+
+.select-options button:disabled:not(.chosen) {
+  opacity: 0.5;
+}
+
+.select-pick > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-pick.own {
+  background: rgba(255, 216, 74, 0.12);
+}
+
+.select-pick select,
+.select-name {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 6px;
+  font: inherit;
+  color: inherit;
+  background: #1a1c22;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+}
+
+.select-name {
+  font-weight: bold;
+}
+
+.select-pick .select-move {
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+.select-ready {
+  color: #6fdc84;
 }
 
 .select-pick {
@@ -70,8 +150,8 @@
 
 .select-pick img,
 .select-pick .unknown {
-  width: 57px;
-  height: 57px;
+  width: 44px;
+  height: 44px;
   flex: none;
   image-rendering: pixelated;
   border-radius: 4px;
@@ -84,30 +164,6 @@
   background: #1a1c22;
   color: var(--text-dim);
   font-size: 24px;
-}
-
-.select-level {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.select-level button {
-  padding: 5px 8px;
-  font-size: 12px;
-  border-radius: 6px;
-  border: 2px solid var(--panel-border);
-}
-
-.select-level button.chosen {
-  border-color: var(--gold);
-}
-
-.select-status {
-  /* keeps its place while empty */
-  min-height: 1.3em;
-  color: #6fdc84;
 }
 
 .select-grid {
@@ -191,6 +247,11 @@
 }
 
 .select-actions {
+  /* always in reach, however long the page */
+  position: sticky;
+  bottom: 0;
+  padding: 6px 0;
+  background: #17191f;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -219,7 +280,7 @@
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .select-picks {
+  .select-teams {
     gap: 6px;
   }
 

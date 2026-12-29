@@ -10,8 +10,15 @@ import {
   Team,
 } from "../sim/types";
 import { distance, Vec } from "../sim/vec";
-import { championOf, getUnit } from "../sim/world";
-import { ExplosionActor, FloatingText, StructureActor, UnitActor } from "./actors";
+import { championOf, getUnit, isHidden } from "../sim/world";
+import {
+  EmoteActor,
+  ExplosionActor,
+  FloatingText,
+  PingActor,
+  StructureActor,
+  UnitActor,
+} from "./actors";
 import { blastFx, FxActor, swingFx } from "./fx";
 
 export interface Announcement {
@@ -26,6 +33,7 @@ const HEAL = ex.Color.fromHex("#5fe07a");
 const DEALT = ex.Color.White;
 const TAKEN = ex.Color.fromHex("#ff7a6a");
 
+const PING_MS = 2600;
 const ANNOUNCEMENT_MS = 3200;
 // hits this close together show as one number
 const NUMBER_MS = 180;
@@ -42,6 +50,8 @@ interface PendingNumber {
 // Shows and plays what happened in the simulation.
 export class EventEffects {
   announcement: Announcement | null = null;
+  // for the minimap
+  pings: { pos: Vec; age: number }[] = [];
   private announcementAge = 0;
   private nextId = 1;
   private hadKill = false;
@@ -59,6 +69,7 @@ export class EventEffects {
     this.announcement = null;
     this.hadKill = false;
     this.numbers.clear();
+    this.pings = [];
   }
 
   announce(text: string, tone: Announcement["tone"]) {
@@ -85,7 +96,9 @@ export class EventEffects {
     state: GameState,
     events: SimEvent[],
     elapsed: number,
-    playerId: PlayerId
+    playerId: PlayerId,
+    // null for bots
+    names: (string | null)[]
   ) {
     const own = championOf(state, playerId);
     const team: Team = own?.team ?? "blue";
@@ -98,7 +111,9 @@ export class EventEffects {
       }
     };
     const nameOf = (champ: Champion) =>
-      champ.playerId === playerId ? "You" : CHAMPIONS[champ.champion].name;
+      champ.playerId === playerId
+        ? "You"
+        : (names[champ.playerId] ?? CHAMPIONS[champ.champion].name);
 
     for (const event of events) {
       switch (event.type) {
@@ -190,6 +205,28 @@ export class EventEffects {
             sound("coin");
           }
           break;
+        case "emote": {
+          const actor = this.actorOf(event.unitId);
+          // one at a time
+          actor?.children
+            .filter((child) => child instanceof EmoteActor)
+            .forEach((child) => child.kill());
+          const unit = getUnit(state, event.unitId);
+          if (unit?.kind === "champion" && !unit.dead && !isHidden(unit)) {
+            actor?.addChild(new EmoteActor(event.emote));
+            sound("click", unit.pos);
+          }
+          break;
+        }
+        case "ping": {
+          const unit = getUnit(state, event.unitId);
+          if (event.team === team && unit?.kind === "champion") {
+            this.scene.add(new PingActor(event.pos));
+            this.pings.push({ pos: event.pos, age: 0 });
+            sound("alert");
+          }
+          break;
+        }
         case "relic":
           sound("pickup", event.pos);
           break;
@@ -254,6 +291,9 @@ export class EventEffects {
         }
       }
     }
+
+    this.pings.forEach((ping) => (ping.age += elapsed));
+    this.pings = this.pings.filter((ping) => ping.age < PING_MS);
 
     this.announcementAge += elapsed;
     if (this.announcement && this.announcementAge > ANNOUNCEMENT_MS) {

@@ -1,5 +1,12 @@
 import * as ex from "excalibur";
-import { ChampionName, MinionType, Team, TurretTier } from "../sim/types";
+import {
+  ChampionName,
+  Emote,
+  EMOTES,
+  MinionType,
+  Team,
+  TurretTier,
+} from "../sim/types";
 import { fxImages } from "./fx";
 import { DirectionalAnim, directionalAnims } from "./DirectionalAnim";
 
@@ -83,6 +90,12 @@ export const MINION_SPRITES: Record<
   },
 };
 
+export const emoteSrc = (emote: Emote) => `assets/rift/Emote/${emote}.png`;
+
+export const emoteImages = Object.fromEntries(
+  EMOTES.map((emote) => [emote, new ex.ImageSource(emoteSrc(emote))])
+) as Record<Emote, ex.ImageSource>;
+
 const towersImage = new ex.ImageSource(
   "assets/rift/Tilesets/TilesetTowers.png"
 );
@@ -121,6 +134,7 @@ export function relicSprite(): ex.Sprite {
 export const images: ex.ImageSource[] = [
   relicImage,
   ...fxImages,
+  ...Object.values(emoteImages),
   towersImage,
   ...Object.values(CHAMPION_SPRITES).map((s) => s.image),
   ...Object.values(MINION_SPRITES).flatMap((byType) =>

@@ -1,6 +1,7 @@
 import { CSSProperties, PointerEvent, useEffect, useRef, useState } from "react";
-import { Announcer, EndScreen, Meter, Minimap, MuteButton, Shop } from "./HudParts";
+import { Announcer, EndScreen, Meter, Minimap, MuteButton, Shop, SocialButton } from "./HudParts";
 import type { MainLevel } from "./MainLevel";
+import { TEAMS } from "./sim/types";
 import { Vec } from "./sim/vec";
 import "./touch.css";
 import { AbilityHud, HudState } from "./view/hud";
@@ -364,11 +365,14 @@ export function TouchHUD({
         </div>
         <div className="hud-panel touch-score">
           <b>{formatTime(hud.gameTime)}</b>
-          {hud.scores.map((s) => (
-            <span key={s.team} className={`team-${s.team}`}>
-              {s.kills}/{s.deaths}
+          {TEAMS.map((team) => (
+            <span key={team} className={`team-${team}`}>
+              {hud.scores
+                .filter((s) => s.team === team)
+                .reduce((sum, s) => sum + s.kills, 0)}
             </span>
           ))}
+          <SocialButton level={level} />
           <MuteButton />
           <FullscreenButton />
         </div>

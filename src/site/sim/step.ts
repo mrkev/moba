@@ -14,9 +14,39 @@ import {
   updateStructure,
   updateZones,
 } from "./systems";
-import { GameState, PlayerId, PlayerInput, SimEvent } from "./types";
+import { Champion, GameState, PlayerId, PlayerInput, SimEvent } from "./types";
 
 const NO_INPUT: PlayerInput = { move: { x: 0, y: 0 }, commands: [] };
+
+// What a champion does this tick. Takes care of the commands that work even
+// while dead, or that decide who's in control.
+function championInput(
+  state: GameState,
+  champ: Champion,
+  input: PlayerInput = NO_INPUT,
+  events: SimEvent[]
+): PlayerInput {
+  for (const command of input.commands) {
+    switch (command.type) {
+      case "setBot":
+        champ.bot = command.level;
+        champ.order = { type: "idle" };
+        break;
+      case "emote":
+        events.push({ type: "emote", unitId: champ.id, emote: command.emote });
+        break;
+      case "ping":
+        events.push({
+          type: "ping",
+          unitId: champ.id,
+          team: champ.team,
+          pos: { ...command.pos },
+        });
+        break;
+    }
+  }
+  return champ.bot ? botInput(state, champ.playerId) : input;
+}
 
 // Advances the game by one tick. Mutates state and returns what happened, for
 // the view to react to.
@@ -61,9 +91,7 @@ export function step(
           state,
           map,
           unit,
-          unit.bot
-            ? botInput(state, unit.playerId)
-            : (inputs[unit.playerId] ?? NO_INPUT),
+          championInput(state, unit, inputs[unit.playerId], events),
           events
         );
         break;

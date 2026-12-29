@@ -1,8 +1,21 @@
 import * as ex from "excalibur";
 import { audio } from "./audio";
 import { loader } from "./excalibur";
+import {
+  canStart,
+  createLobby,
+  HOST,
+  LobbyAction,
+  lobbyPlayers,
+  LobbyState,
+  nextRound,
+  playerIdOf,
+  seatOf,
+  teamSize,
+  updateLobby,
+} from "./lobbyState";
 import { MainLevel } from "./MainLevel";
-import { BotMatch, NO_SELECTION, Selection, setup } from "./match";
+import { LocalMatch } from "./match";
 import {
   isHosting,
   randomId,
@@ -11,14 +24,19 @@ import {
   roomHash,
   tabToken,
 } from "./net/invite";
-import { INITIAL_SESSION, Session, SessionState } from "./net/session";
+import {
+  INITIAL_SESSION,
+  SavedSession,
+  Session,
+  SessionState,
+} from "./net/session";
 import { trysteroTransport } from "./net/transport";
-import { CHAMPION_NAMES } from "./sim/constants";
-import { BOT_LEVELS, BotLevel, ChampionName } from "./sim/types";
+import { loadPreferences, storePreferences } from "./preferences";
+import { load, store } from "./storage";
 
 export type AppState =
   | { mode: "menu" }
-  | { mode: "bot"; own: Selection; level: BotLevel; playing: boolean }
+  | { mode: "solo"; lobby: LobbyState; playing: boolean }
   | {
       mode: "online";
       role: "host" | "guest";
@@ -26,31 +44,27 @@ export type AppState =
       session: SessionState;
     };
 
-// Both players must run the same code to stay in sync. In a production build
-// the file name has a hash of the contents.
+// Everyone must run the same code to stay in sync. In a production build the
+// file name has a hash of the contents.
 const BUILD = new URL(import.meta.url).pathname.split("/").pop() ?? "";
 
 const TITLE = "MOBA";
 
-const BOT_LEVEL_KEY = "moba-bot-level";
+// how often the host saves the game, in ms, in case the tab crashes
+const SAVE_EVERY = 5000;
+const savedKey = (roomId: string) => `moba-game-${roomId}`;
 
-function storedBotLevel(): BotLevel {
-  try {
-    const stored = localStorage.getItem(BOT_LEVEL_KEY);
-    return BOT_LEVELS.find((level) => level === stored) ?? "normal";
-  } catch {
-    return "normal";
+function loadSession(roomId: string): SavedSession | null {
+  const saved = load("session", savedKey(roomId));
+  if (!saved) {
+    return null;
   }
-}
-
-function botSetup(champion: ChampionName, level: BotLevel) {
-  const [player, bot] = setup([champion, randomChampion(champion)]);
-  return [player, { ...bot, bot: level }];
-}
-
-function randomChampion(except: ChampionName | null = null): ChampionName {
-  const options = CHAMPION_NAMES.filter((name) => name !== except);
-  return options[Math.floor(Math.random() * options.length)];
+  const { build, session } = JSON.parse(saved) as {
+    build: string;
+    session: SavedSession;
+  };
+  // another version would replay the game differently
+  return build === BUILD ? session : null;
 }
 
 // What's going on outside of the game itself: the menu, and starting solo and
@@ -82,79 +96,81 @@ export class GameApp {
   private setState(state: AppState) {
     this.state = state;
     const playing =
-      state.mode === "bot"
+      state.mode === "solo"
         ? state.playing
-        : state.mode === "online" && state.session.status === "playing";
+        : state.mode === "online" && ["playing", "paused", "host-left"].includes(state.session.status);
     audio.playMusic(playing ? "battle" : "menu");
     this.listeners.forEach((listener) => listener());
   }
 
-  playBot() {
+  playSolo() {
+    const { name, botLevel, map, pickMode, size } = loadPreferences();
     this.setState({
-      mode: "bot",
-      own: NO_SELECTION,
-      level: storedBotLevel(),
+      mode: "solo",
+      lobby: createLobby({
+        online: false,
+        map,
+        pickMode,
+        size,
+        name,
+        botLevel,
+      }),
       playing: false,
     });
     // load while they choose
     void this.startEngine();
   }
 
-  // Champion select.
-
-  pick(champion: ChampionName) {
-    this.select({ champion });
-  }
-
-  // a different one each time, so it's clear that something happened
-  pickRandom() {
-    const own =
-      this.state.mode === "bot"
-        ? this.state.own
-        : this.state.mode === "online"
-          ? this.state.session.own
-          : NO_SELECTION;
-    this.select({ champion: randomChampion(own.champion) });
-  }
-
-  setReady(ready: boolean) {
-    this.select({ ready });
-  }
-
-  setBotLevel(level: BotLevel) {
-    if (this.state.mode === "bot" && !this.state.playing) {
-      this.setState({ ...this.state, level });
-      try {
-        localStorage.setItem(BOT_LEVEL_KEY, level);
-      } catch {
-        // not allowed to remember it
+  // Something the player did in champion select.
+  act(action: LobbyAction) {
+    const { state } = this;
+    if (state.mode === "menu") {
+      return;
+    }
+    if (state.mode === "online") {
+      this.session?.act(action);
+    } else if (!state.playing) {
+      const lobby = updateLobby(state.lobby, HOST, action);
+      const playing = canStart(lobby);
+      this.setState({ mode: "solo", lobby, playing });
+      if (playing) {
+        this.level.startMatch(
+          new LocalMatch(
+            lobby.map,
+            playerIdOf(lobby, HOST)!,
+            lobbyPlayers(lobby),
+            () =>
+              this.setState({
+                mode: "solo",
+                lobby: nextRound(lobby),
+                playing: false,
+              })
+          )
+        );
       }
     }
+    this.remember(action);
   }
 
-  private select(change: Partial<Selection>) {
-    this.session?.select(change);
-    if (this.state.mode !== "bot" || this.state.playing) {
-      return;
+  private remember(action: LobbyAction) {
+    const { state } = this;
+    if (action.type === "name") {
+      storePreferences({ name: action.name });
+    } else if (state.mode === "solo") {
+      const { map, pickMode } = state.lobby;
+      storePreferences({
+        map,
+        pickMode,
+        size: teamSize(state.lobby),
+        ...(action.type === "seat" &&
+          action.bot && { botLevel: action.bot }),
+      });
     }
-    const own = { ...this.state.own, ...change };
-    if (!own.ready || own.champion == null) {
-      this.setState({ ...this.state, own });
-      return;
-    }
-    // the bot is always ready
-    const { level } = this.state;
-    this.setState({ ...this.state, own, playing: true });
-    this.level.startMatch(
-      new BotMatch(botSetup(own.champion, level), () =>
-        this.setState({
-          mode: "bot",
-          own: { ...own, ready: false },
-          level,
-          playing: false,
-        })
-      )
-    );
+  }
+
+  // Online, for the host: bots play for whoever is missing.
+  continueWithBots() {
+    this.session?.continueWithBots();
   }
 
   hostOnline() {
@@ -175,36 +191,64 @@ export class GameApp {
       this.setState({ mode: "online", role, inviteUrl: location.href, session });
       updateTitle();
     };
-    // so the host notices from another tab
+    // so people notice from another tab
     const updateTitle = () => {
+      const { state } = this;
       const waitingForUs =
-        this.state.mode === "online" && this.state.session.status === "select";
+        state.mode === "online" &&
+        state.session.status === "lobby" &&
+        state.session.lobby != null &&
+        !seatOf(state.session.lobby, state.session.you)?.ready &&
+        state.session.lobby.seats.filter((s) => s.kind === "player").length > 1;
       document.title =
         waitingForUs && document.visibilityState === "hidden"
-          ? "● Your friend is here!"
+          ? "● Your friends are here!"
           : TITLE;
     };
     document.addEventListener("visibilitychange", updateTitle);
     onChange(INITIAL_SESSION);
 
     const engine = this.startEngine();
-    if (role === "guest") {
+    const saved = role === "host" ? loadSession(roomId) : null;
+    if (role === "guest" || saved?.game) {
       // Load first: after a refresh, the game goes on once we connect.
       await engine;
     }
+    const { name, map, pickMode } = loadPreferences();
 
     const session = new Session({
       role,
       build: BUILD,
       token: tabToken(),
+      name,
+      lobby: createLobby({
+        online: true,
+        map,
+        pickMode,
+        size: 1,
+        name,
+        botLevel: "normal",
+      }),
+      saved,
       connect: (handlers) => trysteroTransport(roomId, handlers),
       onMatch: (match) => this.level.startMatch(match),
       onChange,
     });
     this.session = session;
-    window.addEventListener("pagehide", () => session.leave());
+    const save = () => {
+      store(
+        "session",
+        savedKey(roomId),
+        JSON.stringify({ build: BUILD, session: session.save() })
+      );
+    };
+    window.addEventListener("pagehide", () => {
+      if (role === "host") save();
+      session.leave();
+    });
 
     if (role === "host") {
+      setInterval(save, SAVE_EVERY);
       const ticker = new Worker(
         new URL("./net/ticker.worker.ts", import.meta.url),
         { type: "module" }

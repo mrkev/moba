@@ -1,13 +1,13 @@
 import * as ex from "excalibur";
 import { RECALL_TIME } from "../sim/constants";
-import { Effect, Mobile, Projectile, Relic, Structure, Team, Zone, ZoneLook } from "../sim/types";
+import { Effect, Emote, Mobile, Projectile, Relic, Structure, Team, Zone, ZoneLook } from "../sim/types";
 import {
   cloneDirectionalAnim,
   DirectionalAnim,
   dirOf,
 } from "./DirectionalAnim";
 import { angleOf, projectileGraphic } from "./fx";
-import { CharacterSprites, relicSprite, structureSprite } from "./sprites";
+import { CharacterSprites, emoteImages, relicSprite, structureSprite } from "./sprites";
 
 export type Relation = "self" | "ally" | "enemy";
 
@@ -76,13 +76,19 @@ export class UnitActor extends ex.Actor {
   constructor(
     unit: Mobile,
     sprites: CharacterSprites,
-    private readonly relation: Relation
+    private readonly relation: Relation,
+    name: string | null = null
   ) {
     super({
       pos: ex.vec(unit.pos.x, unit.pos.y),
       collisionType: ex.CollisionType.PreventCollision,
       z: 10,
     });
+    // others' names; you know your own
+    const label =
+      name && relation !== "self"
+        ? new OutlinedText(name, HEALTH_COLORS[relation], 6)
+        : null;
     this.anims = {
       walk: cloneDirectionalAnim(sprites.animWalk),
       idle: cloneDirectionalAnim(sprites.animIdle),
@@ -132,6 +138,7 @@ export class UnitActor extends ex.Actor {
         HEALTH_COLORS[this.relation],
         this.shield
       );
+      label?.draw(ctx, 0, -23);
       const { effects } = this;
       if (effects.has("shield") || effects.has("parry")) {
         const color = effects.has("parry") ? HASTE : SHIELD;
@@ -400,6 +407,100 @@ export class ExplosionActor extends ex.Actor {
   }
 }
 
+// Text that shows on any background. Centered.
+class OutlinedText {
+  private readonly outline: ex.Text;
+  private readonly fill: ex.Text;
+
+  constructor(text: string, color: ex.Color, size: number) {
+    const layer = (
+      style: ex.FontOptions & ex.GraphicOptions & ex.RasterOptions
+    ) =>
+      new ex.Text({
+        text,
+        font: new ex.Font({
+          size,
+          unit: ex.FontUnit.Px,
+          bold: true,
+          textAlign: ex.TextAlign.Center,
+          quality: 4,
+          // the same for both layers, so that they line up
+          padding: 3,
+          ...style,
+        }),
+      });
+    this.outline = layer({
+      color: ex.Color.Black,
+      strokeColor: ex.Color.Black,
+      lineWidth: 1.5,
+    });
+    this.fill = layer({ color });
+  }
+
+  // a font's own outline covers its fill, so the fill goes on top
+  draw(ctx: ex.ExcaliburGraphicsContext, x: number, y: number) {
+    this.outline.draw(ctx, x, y);
+    this.fill.draw(ctx, x, y);
+  }
+}
+
+const EMOTE_LIFE = 2500; // ms
+
+// A bubble over a champion's head.
+export class EmoteActor extends ex.Actor {
+  private life = 0;
+
+  constructor(emote: Emote) {
+    super({
+      pos: ex.vec(0, -26),
+      collisionType: ex.CollisionType.PreventCollision,
+      z: 30,
+    });
+    this.graphics.use(emoteImages[emote].toSprite());
+  }
+
+  override onPreUpdate(_engine: ex.Engine, elapsed: number) {
+    this.life += elapsed;
+    // pops up
+    const size = Math.min(1, this.life / 120);
+    this.scale = ex.vec(size, size);
+    if (this.life >= EMOTE_LIFE) {
+      this.kill();
+    }
+  }
+}
+
+const PING_LIFE = 2600; // ms
+const PING = ex.Color.fromHex("#ffd84a");
+
+// Rings around a spot a teammate pointed out.
+export class PingActor extends ex.Actor {
+  private life = 0;
+
+  constructor(pos: { x: number; y: number }) {
+    super({
+      pos: ex.vec(pos.x, pos.y),
+      collisionType: ex.CollisionType.PreventCollision,
+      z: 38,
+    });
+    this.graphics.forceOnScreen = true;
+    this.graphics.onPostDraw = (ctx) => {
+      ctx.opacity = Math.min(1, (PING_LIFE - this.life) / 400);
+      const center = ex.vec(0, 0);
+      const ring = 4 + ((this.life / 28) % 22);
+      ctx.drawCircle(center, ring, ex.Color.Transparent, PING, 1.5);
+      ctx.drawCircle(center, 3, PING, ex.Color.Black, 1);
+    };
+  }
+
+  override onPreUpdate(_engine: ex.Engine, elapsed: number) {
+    this.life += elapsed;
+    if (this.life >= PING_LIFE) {
+      this.kill();
+    }
+  }
+}
+
 // in ms
 const FLOATING_TEXT_LIFE = 1000;
 
@@ -418,32 +519,11 @@ export class FloatingText extends ex.Actor {
       collisionType: ex.CollisionType.PreventCollision,
       z: 40,
     });
-    const layer = (style: ex.FontOptions & ex.GraphicOptions & ex.RasterOptions) =>
-      new ex.Text({
-        text,
-        font: new ex.Font({
-          size,
-          unit: ex.FontUnit.Px,
-          bold: true,
-          textAlign: ex.TextAlign.Center,
-          quality: 4,
-          // the same for both layers, so that they line up
-          padding: 3,
-          ...style,
-        }),
-      });
-    // a font's own outline covers its fill, so the fill goes on top
-    const outline = layer({
-      color: ex.Color.Black,
-      strokeColor: ex.Color.Black,
-      lineWidth: 1.5,
-    });
-    const fill = layer({ color });
+    const label = new OutlinedText(text, color, size);
     this.graphics.forceOnScreen = true;
     this.graphics.onPostDraw = (ctx) => {
       ctx.opacity = Math.min(1, 2 - (2 * this.life) / FLOATING_TEXT_LIFE);
-      outline.draw(ctx, 0, 0);
-      fill.draw(ctx, 0, 0);
+      label.draw(ctx, 0, 0);
     };
   }
 

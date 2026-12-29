@@ -1,14 +1,26 @@
+import { useState } from "react";
 import "./championSelect.css";
-import type { GameApp } from "./GameApp";
-import { Selection } from "./match";
-import { KITS } from "./sim/kits";
+import type { AppState, GameApp } from "./GameApp";
+import { ConnectionError, InviteLink } from "./Lobby";
+import {
+  HOST,
+  LobbyState,
+  MAX_NAME,
+  MAX_TEAM_SIZE,
+  PersonId,
+  Seat,
+  seatOf,
+  teamSize,
+} from "./lobbyState";
+import { MAP_IDS, MAPS } from "./maps";
 import { CHAMPION_NAMES, ChampionDef, CHAMPIONS } from "./sim/constants";
+import { KITS } from "./sim/kits";
 import {
   AbilitySlot,
   BOT_LEVELS,
   BotLevel,
   ChampionName,
-  Team,
+  TEAMS,
 } from "./sim/types";
 import { ABILITY_ICONS } from "./view/abilityIcons";
 import { CHAMPION_FACESETS } from "./view/sprites";
@@ -24,43 +36,10 @@ const STATS: { label: string; of: (def: ChampionDef) => number }[] = [
   { label: "Speed", of: (def) => def.moveSpeed - 45 },
 ];
 
-const LEVEL_NAMES: Record<BotLevel, string> = {
-  easy: "Easy",
-  normal: "Normal",
-  hard: "Hard",
-};
-
 // compared to the champion who's best at it
 const BEST = STATS.map(({ of }) =>
   Math.max(...CHAMPION_NAMES.map((name) => of(CHAMPIONS[name])))
 );
-
-function Pick({
-  label,
-  team,
-  champion,
-  status,
-}: {
-  label: string;
-  team: Team;
-  champion: ChampionName | null;
-  status: string;
-}) {
-  return (
-    <div className={`select-pick team-${team}`}>
-      {champion ? (
-        <img src={CHAMPION_FACESETS[champion]} alt="" />
-      ) : (
-        <div className="unknown">?</div>
-      )}
-      <div>
-        <div className="hud-dim">{label}</div>
-        <b>{champion ? CHAMPIONS[champion].name : "Choosing…"}</b>
-        <div className="select-status">{status}</div>
-      </div>
-    </div>
-  );
-}
 
 function Details({ champion }: { champion: ChampionName }) {
   const def = CHAMPIONS[champion];
@@ -92,104 +71,277 @@ function Details({ champion }: { champion: ChampionName }) {
   );
 }
 
+const BOT_NAMES: Record<BotLevel, string> = {
+  easy: "Easy bot",
+  normal: "Normal bot",
+  hard: "Hard bot",
+};
+
+function NameInput({ game, name }: { game: GameApp; name: string }) {
+  // what's being typed, before the host hears about it
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => {
+    if (draft != null) {
+      game.act({ type: "name", name: draft });
+      setDraft(null);
+    }
+  };
+  return (
+    <input
+      className="select-name"
+      aria-label="Your name"
+      maxLength={MAX_NAME}
+      value={draft ?? name}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function SeatView({
+  game,
+  seat,
+  index,
+  online,
+  you,
+}: {
+  game: GameApp;
+  seat: Seat;
+  index: number;
+  online: boolean;
+  you: PersonId;
+}) {
+  const host = you === HOST;
+  const own = seat.kind === "player" && seat.person === you;
+  return (
+    <div className={`select-pick team-${seat.team}${own ? " own" : ""}`}>
+      {seat.champion ? (
+        <img src={CHAMPION_FACESETS[seat.champion]} alt="" />
+      ) : (
+        <div className="unknown">?</div>
+      )}
+      <div>
+        {seat.kind === "player" ? (
+          <>
+            {own ? (
+              <NameInput game={game} name={seat.name} />
+            ) : (
+              <b>{seat.name}</b>
+            )}
+            <div className="hud-dim">
+              {seat.champion ? CHAMPIONS[seat.champion].name : "Choosing…"}
+              {seat.ready && <span className="select-ready"> · Ready</span>}
+            </div>
+          </>
+        ) : (
+          <>
+            {host ? (
+              <select
+                aria-label="Who plays here"
+                value={seat.kind === "bot" ? seat.level : ""}
+                onChange={(e) =>
+                  game.act({
+                    type: "seat",
+                    seat: index,
+                    bot: BOT_LEVELS.find((l) => l === e.target.value) ?? null,
+                  })
+                }
+              >
+                {online && <option value="">Open for a friend</option>}
+                {BOT_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {BOT_NAMES[level]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="hud-dim">
+                {seat.kind === "bot" ? BOT_NAMES[seat.level] : "Open"}
+              </div>
+            )}
+            <button
+              className="select-move"
+              onClick={() => game.act({ type: "move", seat: index })}
+            >
+              Sit here
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Options<T extends string | number>({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: [T, string][];
+  disabled: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="select-options" role="group" aria-label={label}>
+      {options.map(([option, name]) => (
+        <button
+          key={option}
+          className={option === value ? "chosen" : ""}
+          aria-pressed={option === value}
+          disabled={disabled}
+          onClick={() => onChange(option)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Everyone picks a champion, and the game starts once they're all ready.
 export function ChampionSelect({
   game,
-  team,
-  own,
-  opponent,
-  botLevel,
+  lobby,
+  you,
+  online,
 }: {
   game: GameApp;
-  team: Team;
-  own: Selection;
-  // null when playing against the bot
-  opponent: Selection | null;
-  botLevel?: BotLevel;
+  lobby: LobbyState;
+  you: PersonId;
+  // null when playing against bots only
+  online?: AppState & { mode: "online" };
 }) {
+  const own = seatOf(lobby, you);
+  if (!own) {
+    return null;
+  }
+  const host = you === HOST;
+  const random = lobby.pickMode === "random";
+  const size = teamSize(lobby);
+  const open = lobby.seats.some((s) => s.kind === "open");
+  const waitingFor = lobby.seats.filter(
+    (s) => s.kind === "player" && !s.ready
+  ).length;
   return (
     <div className="hud select">
       <div className="hud-panel select-panel">
-        <h2>Choose your champion</h2>
-        <div className="select-picks">
-          <Pick
-            label="You"
-            team={team}
-            champion={own.champion}
-            status={own.ready ? "Ready" : ""}
-          />
-          <span className="hud-dim">vs</span>
-          {opponent ? (
-            <Pick
-              label="Your friend"
-              team={team === "blue" ? "red" : "blue"}
-              champion={opponent.champion}
-              status={opponent.ready ? "Ready" : ""}
-            />
-          ) : (
-            <div className="select-pick team-red">
-              <div className="unknown">?</div>
-              <div>
-                <div className="hud-dim">Bot</div>
-                <div className="select-level" role="group" aria-label="Bot">
-                  {BOT_LEVELS.map((level) => (
-                    <button
-                      key={level}
-                      className={level === botLevel ? "chosen" : ""}
-                      aria-pressed={level === botLevel}
-                      onClick={() => game.setBotLevel(level)}
-                    >
-                      {LEVEL_NAMES[level]}
-                    </button>
-                  ))}
-                </div>
+        {online && (
+          <div className="select-invite">
+            <span>Send friends this link to join, up to six players:</span>
+            <InviteLink url={online.inviteUrl} />
+            {online.session.outdated && (
+              <div className="hud-error">
+                Someone has a different version of the game. Everyone should
+                refresh the page.
               </div>
-            </div>
-          )}
+            )}
+            <ConnectionError error={online.session.error} />
+          </div>
+        )}
+        <div className="select-settings">
+          <Options
+            label="Map"
+            value={lobby.map}
+            options={MAP_IDS.map((id) => [id, MAPS[id].name])}
+            disabled={!host}
+            onChange={(map) => game.act({ type: "map", map })}
+          />
+          <Options
+            label="Team size"
+            value={size}
+            options={Array.from({ length: MAX_TEAM_SIZE }, (_, i) => [
+              i + 1,
+              `${i + 1}v${i + 1}`,
+            ])}
+            disabled={!host}
+            onChange={(size) => game.act({ type: "teamSize", size })}
+          />
+          <Options
+            label="Champions"
+            value={lobby.pickMode}
+            options={[
+              ["choose", "Choose"],
+              ["random", "Random"],
+            ]}
+            disabled={!host}
+            onChange={(pickMode) => game.act({ type: "pickMode", pickMode })}
+          />
         </div>
-        <div className="select-grid">
-          {CHAMPION_NAMES.map((name) => (
-            <button
-              key={name}
-              className={name === own.champion ? "chosen" : ""}
-              aria-pressed={name === own.champion}
-              disabled={own.ready}
-              onClick={() => game.pick(name)}
-            >
-              <img src={CHAMPION_FACESETS[name]} alt="" />
-              {CHAMPIONS[name].name}
-            </button>
+        <div className="select-teams">
+          {TEAMS.map((team) => (
+            <div key={team}>
+              {lobby.seats.map(
+                (seat, index) =>
+                  seat.team === team && (
+                    <SeatView
+                      key={index}
+                      game={game}
+                      seat={seat}
+                      index={index}
+                      online={lobby.online}
+                      you={you}
+                    />
+                  )
+              )}
+            </div>
           ))}
         </div>
+        {!random && (
+          <div className="select-grid">
+            {CHAMPION_NAMES.map((name) => (
+              <button
+                key={name}
+                className={name === own.champion ? "chosen" : ""}
+                aria-pressed={name === own.champion}
+                disabled={own.ready}
+                onClick={() => game.act({ type: "pick", champion: name })}
+              >
+                <img src={CHAMPION_FACESETS[name]} alt="" />
+                {CHAMPIONS[name].name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="select-details">
           {own.champion ? (
             <Details champion={own.champion} />
           ) : (
-            <div className="hud-dim">
-              Pick someone, or leave it to chance.
-            </div>
+            <div className="hud-dim">Pick someone, or leave it to chance.</div>
           )}
         </div>
         <div className="select-actions">
           <button onClick={() => game.quit()}>Back to menu</button>
-          <button disabled={own.ready} onClick={() => game.pickRandom()}>
-            <i className="ri-dice-line"></i> Random champion
+          <button
+            disabled={own.ready || (random && own.rerolls === 0)}
+            onClick={() => game.act({ type: "reroll" })}
+          >
+            <i className="ri-dice-line"></i>{" "}
+            {random ? `Reroll (${own.rerolls} left)` : "Random champion"}
           </button>
           <button
             className={own.ready ? "" : "primary"}
             disabled={own.champion == null}
-            onClick={() => game.setReady(!own.ready)}
+            onClick={() => game.act({ type: "ready", ready: !own.ready })}
           >
-            {own.ready ? "Not ready" : opponent ? "Ready" : "Start"}
+            {own.ready ? "Not ready" : online ? "Ready" : "Start"}
           </button>
         </div>
-        {opponent && (
+        {online && (
           <div className="hud-dim">
-            {own.ready
-              ? "Waiting for your friend to be ready…"
-              : opponent.ready
-                ? "Your friend is ready."
-                : "The game starts when you’re both ready."}
+            {open
+              ? host
+                ? "The game starts once everyone’s ready. Open seats need a friend or a bot."
+                : "Waiting for more friends, or for the host to add bots."
+              : own.ready
+                ? `Waiting for ${waitingFor} more to be ready…`
+                : "The game starts once everyone’s ready."}
           </div>
         )}
       </div>

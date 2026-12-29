@@ -8,14 +8,14 @@ export function Menu({ game }: { game: GameApp }) {
     <div className="hud hud-overlay">
       <div className="hud-panel hud-dialog">
         <h1>MOBA</h1>
-        <button onClick={() => game.hostOnline()}>Play with a friend</button>
-        <button onClick={() => game.playBot()}>Play against a bot</button>
+        <button onClick={() => game.hostOnline()}>Play with friends</button>
+        <button onClick={() => game.playSolo()}>Play against bots</button>
       </div>
     </div>
   );
 }
 
-function InviteLink({ url }: { url: string }) {
+export function InviteLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   const touch = useTouch();
   return (
@@ -59,8 +59,18 @@ const ERRORS = {
     "Couldn't reach the servers that help players find each other. Check your connection and refresh.",
 };
 
+export function ConnectionError({
+  error,
+}: {
+  error: keyof typeof ERRORS | null;
+}) {
+  return error && <div className="hud-error">{ERRORS[error]}</div>;
+}
+
+const names = new Intl.ListFormat("en", { type: "conjunction" });
+
 // Everything about the connection, on top of the game.
-export function Lobby({
+export function Connection({
   game,
   state,
 }: {
@@ -68,15 +78,15 @@ export function Lobby({
   state: AppState & { mode: "online" };
 }) {
   const { role, inviteUrl } = state;
-  const { status, desync, error } = state.session;
+  const { status, desync, error, missing } = state.session;
   const host = role === "host";
 
   if (status === "playing") {
     return desync ? (
       <div className="hud hud-panel hud-banner">
         {host
-          ? "The two games no longer match. Ask your friend to refresh."
-          : "The two games no longer match. Refresh to fix it."}
+          ? "Someone’s game no longer matches yours. Ask them to refresh."
+          : "Your game no longer matches the host’s. Refresh to fix it."}
       </div>
     ) : null;
   }
@@ -84,35 +94,54 @@ export function Lobby({
   return (
     <div className="hud hud-overlay">
       <div className="hud-panel hud-dialog">
-        {status === "waiting" && host && (
-          <>
-            <h2>Invite a friend</h2>
-            <div>Send them this link, and choose champions once they open it.</div>
-            <InviteLink url={inviteUrl} />
-            <div className="hud-dim">Keep this tab open.</div>
-          </>
-        )}
-        {status === "waiting" && !host && (
+        {status === "connecting" && (
           <>
             <h2>Joining your friend’s game…</h2>
             <div className="hud-dim">They need to have the game open.</div>
           </>
         )}
-        {status === "opponent-left" && (
+        {status === "paused" && (
           <>
-            <h2>Your friend disconnected</h2>
+            <h2>{names.format(missing)} disconnected</h2>
             <div>The game is paused until they’re back.</div>
-            {host && <InviteLink url={inviteUrl} />}
+            {host && (
+              <>
+                <InviteLink url={inviteUrl} />
+                <button onClick={() => game.continueWithBots()}>
+                  Let a bot play for them
+                </button>
+                <div className="hud-dim">
+                  They can still come back and take over.
+                </div>
+              </>
+            )}
           </>
         )}
-        {status === "full" && <h2>This game already has two players</h2>}
+        {status === "host-left" && (
+          <>
+            <h2>The host disconnected</h2>
+            <div>The game goes on once they’re back.</div>
+          </>
+        )}
+        {status === "started" && (
+          <>
+            <h2>They’re in the middle of a game</h2>
+            <div>Stay here to join the next one.</div>
+          </>
+        )}
+        {status === "full" && (
+          <>
+            <h2>This game is full</h2>
+            <div>You’ll join if someone leaves.</div>
+          </>
+        )}
         {status === "build-mismatch" && (
           <>
             <h2>You have different versions of the game</h2>
-            <div>Both of you should refresh the page.</div>
+            <div>Everyone should refresh the page.</div>
           </>
         )}
-        {error && <div className="hud-error">{ERRORS[error]}</div>}
+        <ConnectionError error={error} />
         <button onClick={() => game.quit()}>Back to menu</button>
       </div>
     </div>

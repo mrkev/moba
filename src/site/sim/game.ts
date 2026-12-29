@@ -20,6 +20,8 @@ export interface PlayerSetup {
   team: Team;
   champion: ChampionName;
   bot: BotLevel | null;
+  // only for showing; null for bots
+  name?: string | null;
 }
 
 function findStructure(

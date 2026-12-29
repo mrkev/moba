@@ -2,22 +2,17 @@ import { useSyncExternalStore } from "react";
 import "./App.css";
 import { ChampionSelect } from "./ChampionSelect";
 import { AppState, GameApp } from "./GameApp";
-import { Lobby, Menu } from "./Lobby";
-import { teamOf } from "./match";
+import { Connection, Menu } from "./Lobby";
+import { HOST } from "./lobbyState";
 import { PlayerHUD } from "./PlayerHUD";
 
 function championSelect(state: AppState) {
-  if (state.mode === "bot" && !state.playing) {
-    return {
-      team: teamOf(0),
-      own: state.own,
-      opponent: null,
-      botLevel: state.level,
-    };
+  if (state.mode === "solo" && !state.playing) {
+    return { lobby: state.lobby, you: HOST };
   }
-  if (state.mode === "online" && state.session.status === "select") {
-    const { own, opponent } = state.session;
-    return { team: teamOf(state.role === "host" ? 0 : 1), own, opponent };
+  if (state.mode === "online" && state.session.status === "lobby") {
+    const { lobby, you } = state.session;
+    return lobby && { lobby, you, online: state };
   }
   return null;
 }
@@ -32,7 +27,7 @@ export function App({ game }: { game: GameApp }) {
     <>
       <PlayerHUD level={game.level} />
       {state.mode === "menu" && <Menu game={game} />}
-      {state.mode === "online" && <Lobby game={game} state={state} />}
+      {state.mode === "online" && <Connection game={game} state={state} />}
     </>
   );
 }

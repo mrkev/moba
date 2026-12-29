@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { audio, useMuted } from "./audio";
 import type { MainLevel } from "./MainLevel";
-import { CHAMPIONS } from "./sim/constants";
 import { ITEM_IDS, ITEMS } from "./sim/items";
+import { EMOTES } from "./sim/types";
 import { useTouch } from "./touch";
 import { HudState } from "./view/hud";
-import { CHAMPION_FACESETS } from "./view/sprites";
+import { CHAMPION_FACESETS, emoteSrc } from "./view/sprites";
 import {
   describeItem,
   formatTime,
@@ -172,11 +172,11 @@ export function EndScreen({ hud, level }: { hud: HudState; level: MainLevel }) {
             </tr>
           </thead>
           <tbody>
-            {hud.scores.map((s, i) => (
-              <tr key={i} className={s.own ? "own" : undefined}>
+            {hud.scores.map((s) => (
+              <tr key={s.playerId} className={s.own ? "own" : undefined}>
                 <th className={`team-${s.team}`}>
                   <img src={CHAMPION_FACESETS[s.champion]} alt="" />
-                  {s.own ? "You" : CHAMPIONS[s.champion].name}
+                  {s.name}
                 </th>
                 <td>{s.level}</td>
                 <td>
@@ -222,5 +222,52 @@ export function MuteButton() {
     >
       <i className={muted ? "ri-volume-mute-line" : "ri-volume-up-line"}></i>
     </button>
+  );
+}
+
+// emotes, and pointing things out to teammates
+export function SocialButton({ level }: { level: MainLevel }) {
+  const [open, setOpen] = useState(false);
+  const touch = useTouch();
+  return (
+    <div className="hud-social">
+      <button
+        aria-label="Emotes"
+        title="Emotes (1–6) and ping (G)"
+        aria-expanded={open}
+        onMouseDown={preventFocus}
+        onClick={() => setOpen(!open)}
+      >
+        <i className="ri-emotion-laugh-line"></i>
+      </button>
+      {open && (
+        <div className="hud-panel hud-emotes">
+          {EMOTES.map((emote, i) => (
+            <button
+              key={emote}
+              aria-label={emote}
+              title={touch ? undefined : `${emote} (${i + 1})`}
+              onMouseDown={preventFocus}
+              onClick={() => {
+                level.emote(emote);
+                setOpen(false);
+              }}
+            >
+              <img src={emoteSrc(emote)} alt="" />
+            </button>
+          ))}
+          <button
+            className="hud-ping"
+            onMouseDown={preventFocus}
+            onClick={() => {
+              level.ping();
+              setOpen(false);
+            }}
+          >
+            <i className="ri-map-pin-line"></i> Come here!
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

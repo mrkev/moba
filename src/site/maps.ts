@@ -1,15 +1,23 @@
 import { TiledResource } from "@excaliburjs/plugin-tiled";
+import { MapId } from "./lobbyState";
 import { ABYSS_RULES, RIFT_RULES, Rules } from "./sim/rules";
 import { SIM_OBJECT_CLASSES } from "./view/tiledMapData";
 
 export interface GameMap {
+  name: string;
   tiled: TiledResource;
   rules: Rules;
   snow: boolean;
 }
 
-function gameMap(path: string, rules: Rules, snow = false): GameMap {
+function gameMap(
+  name: string,
+  path: string,
+  rules: Rules,
+  snow = false
+): GameMap {
   return {
+    name,
     tiled: new TiledResource(path, {
       useTilemapCameraStrategy: true,
       // the simulation owns these; returning nothing keeps the plugin from
@@ -23,12 +31,10 @@ function gameMap(path: string, rules: Rules, snow = false): GameMap {
   };
 }
 
-export const MAPS = {
-  // three lanes and a jungle
-  rift: gameMap("./assets/rift/rift.tmx", RIFT_RULES),
+export const MAPS: Record<MapId, GameMap> = {
   // one lane, over the ice
-  abyss: gameMap("./assets/rift/abyss.tmx", ABYSS_RULES, true),
+  abyss: gameMap("Frozen Bridge", "./assets/rift/abyss.tmx", ABYSS_RULES, true),
+  // three lanes and a jungle
+  rift: gameMap("Three Lanes", "./assets/rift/rift.tmx", RIFT_RULES),
 };
-
-// The map being played; the others aren't loaded.
-export const CURRENT_MAP = MAPS.abyss;
+export const MAP_IDS = Object.keys(MAPS) as MapId[];

@@ -1,6 +1,7 @@
 import * as ex from "excalibur";
-import { CURRENT_MAP } from "./maps";
-import { Match, teamOf } from "./match";
+import { MapId } from "./lobbyState";
+import { MAPS } from "./maps";
+import { Match } from "./match";
 import { abilityDef } from "./sim/abilities";
 import { attackTarget, quickCastAim } from "./sim/autoTarget";
 import { createGame } from "./sim/game";
@@ -10,6 +11,8 @@ import {
   AbilitySlot,
   Champion,
   Command,
+  Emote,
+  EMOTES,
   EntityId,
   GameState,
   ItemId,
@@ -54,6 +57,15 @@ const ABILITY_KEYS: Partial<Record<ex.Keys, AbilitySlot>> = {
   [ex.Keys.R]: "r",
 };
 
+const EMOTE_KEYS = [
+  ex.Keys.Digit1,
+  ex.Keys.Digit2,
+  ex.Keys.Digit3,
+  ex.Keys.Digit4,
+  ex.Keys.Digit5,
+  ex.Keys.Digit6,
+];
+
 // The map fills the window. This is how much of it shows along the shorter
 // side, in px; the longer side shows more.
 const VIEW_SIZE = 250;
@@ -66,10 +78,21 @@ const REPEAT_ATTACK_MS = 400;
 // how far from an enemy still counts as tapping it, in px
 const TAP_SLACK = 8;
 
+interface LoadedMap {
+  data: MapData;
+  // the tiles and scenery
+  entities: ex.Entity[];
+  bounds: ex.BoundingBox;
+  minimap: Minimap;
+}
+
 // Runs the simulation on a fixed tick and renders its state.
 export class MainLevel extends ex.Scene {
   private match: Match | null = null;
   private map!: MapData;
+  private readonly maps = new Map<MapId, LoadedMap>();
+  private shownMap: LoadedMap | null = null;
+  private readonly snowfall = new Snowfall();
   // null until there is a match
   private state: GameState | null = null;
   // input events since the last frame
@@ -105,20 +128,8 @@ export class MainLevel extends ex.Scene {
   private minimapCanvas: HTMLCanvasElement | null = null;
 
   override onInitialize(game: ex.Engine): void {
-    const { tiled, rules } = CURRENT_MAP;
-    // read before adding to the scene, which drops the sim's objects
-    this.map = tiledMapData(tiled, rules);
-    tiled.addToScene(this);
-    const mapWidth = tiled.map.width * tiled.map.tilewidth;
-    const mapHeight = tiled.map.height * tiled.map.tileheight;
-    const firstLayer = tiled.getTileLayers()[0];
-    this.mapBounds = ex.BoundingBox.fromDimension(
-      mapWidth,
-      mapHeight,
-      ex.Vector.Zero,
-      firstLayer?.tilemap.pos ?? ex.Vector.Zero
-    );
-    this.minimap = new Minimap(renderMapImage(tiled), mapWidth, mapHeight);
+    // something to look at behind the menu
+    this.showMap("abyss");
     if (this.match) {
       this.newGame(this.match);
     }
@@ -134,9 +145,6 @@ export class MainLevel extends ex.Scene {
     game.debug.tilemap.showColliderGeometry = false;
 
     this.add(this.aimOverlay);
-    if (CURRENT_MAP.snow) {
-      this.add(new Snowfall());
-    }
     this.fitCamera(game);
     onTouchChange(() => this.fitCamera(game));
     game.screen.events.on("resize", () => this.fitCamera(game));
@@ -170,10 +178,20 @@ export class MainLevel extends ex.Scene {
         }
         return;
       }
+      const emote = EMOTES[EMOTE_KEYS.indexOf(e.key)];
+      if (emote) {
+        this.emote(emote);
+        return;
+      }
       switch (e.key) {
         case ex.Keys.B:
           this.recall();
           break;
+        case ex.Keys.G: {
+          const { x, y } = game.input.pointers.primary.lastWorldPos;
+          this.ping({ x, y });
+          break;
+        }
         case ex.Keys.P:
           this.toggleShop();
           break;
@@ -198,7 +216,7 @@ export class MainLevel extends ex.Scene {
   }
 
   private get team(): Team {
-    return teamOf(this.playerId);
+    return this.match?.players[this.playerId].team ?? "blue";
   }
 
   // Can be called before the scene is initialized; the game then starts once
@@ -210,7 +228,51 @@ export class MainLevel extends ex.Scene {
     }
   }
 
+  private loadMap(id: MapId): LoadedMap {
+    let loaded = this.maps.get(id);
+    if (!loaded) {
+      const { tiled, rules } = MAPS[id];
+      // read before adding to the scene, which drops the sim's objects
+      const data = tiledMapData(tiled, rules);
+      const before = new Set(this.entities);
+      tiled.addToScene(this);
+      const width = tiled.map.width * tiled.map.tilewidth;
+      const height = tiled.map.height * tiled.map.tileheight;
+      loaded = {
+        data,
+        entities: this.entities.filter((entity) => !before.has(entity)),
+        bounds: ex.BoundingBox.fromDimension(
+          width,
+          height,
+          ex.Vector.Zero,
+          tiled.getTileLayers()[0]?.tilemap.pos ?? ex.Vector.Zero
+        ),
+        minimap: new Minimap(renderMapImage(tiled), width, height),
+      };
+      this.maps.set(id, loaded);
+      // loading added it already
+      this.shownMap?.entities.forEach((entity) => this.world.remove(entity));
+      this.shownMap = loaded;
+    }
+    return loaded;
+  }
+
+  private showMap(id: MapId) {
+    const loaded = this.loadMap(id);
+    if (loaded !== this.shownMap) {
+      this.shownMap?.entities.forEach((entity) => this.world.remove(entity));
+      loaded.entities.forEach((entity) => this.world.add(entity));
+      this.shownMap = loaded;
+    }
+    this.map = loaded.data;
+    this.mapBounds = loaded.bounds;
+    this.minimap = loaded.minimap;
+    if (MAPS[id].snow) this.add(this.snowfall);
+    else this.remove(this.snowfall);
+  }
+
   private newGame(match: Match) {
+    this.showMap(match.map);
     for (const actor of [
       ...this.unitActors.values(),
       ...this.projectileActors.values(),
@@ -260,7 +322,8 @@ export class MainLevel extends ex.Scene {
         this.minimapCanvas,
         this.state,
         this.playerId,
-        this.camera.viewport
+        this.camera.viewport,
+        this.effects.pings
       );
     }
   }
@@ -412,6 +475,18 @@ export class MainLevel extends ex.Scene {
       : quickCastAim(state, champion, slot, this.stick);
   }
 
+  emote(emote: Emote) {
+    this.commands.push({ type: "emote", emote });
+  }
+
+  // points the team to a spot, by default where we are
+  ping(pos?: Vec) {
+    const champion = this.state && championOf(this.state, this.playerId);
+    if (champion) {
+      this.commands.push({ type: "ping", pos: { ...(pos ?? champion.pos) } });
+    }
+  }
+
   levelAbility(slot: AbilitySlot) {
     this.commands.push({ type: "levelAbility", slot });
   }
@@ -498,6 +573,7 @@ export class MainLevel extends ex.Scene {
       debug: this.engine?.isDebug ?? false,
       shopOpen: this.shopOpen,
       announcement: this.effects.announcement,
+      names: this.match?.players.map((p) => p.name ?? null) ?? [],
     });
     if (!hudEqual(hud, this.hud)) {
       this.hud = hud;
@@ -556,7 +632,10 @@ export class MainLevel extends ex.Scene {
               unit.kind === "champion"
                 ? CHAMPION_SPRITES[unit.champion]
                 : MINION_SPRITES[unit.team][unit.minion],
-              this.relationTo(unit)
+              this.relationTo(unit),
+              unit.kind === "champion"
+                ? (this.match?.players[unit.playerId].name ?? null)
+                : null
             ),
       (actor, unit) => {
         if (unit.kind === "structure" && actor instanceof StructureActor) {
@@ -582,6 +661,12 @@ export class MainLevel extends ex.Scene {
 
     this.relicActors.forEach((actor) => actor.sync(state.tick));
 
-    this.effects.update(state, events, elapsed, this.playerId);
+    this.effects.update(
+      state,
+      events,
+      elapsed,
+      this.playerId,
+      this.match?.players.map((p) => p.name ?? null) ?? []
+    );
   }
 }

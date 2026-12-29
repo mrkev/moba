@@ -2,7 +2,7 @@ import { abilityDef, canCast, canLevelAbility } from "../sim/abilities";
 import { ABILITY_ICONS } from "./abilityIcons";
 import { Announcement } from "./EventEffects";
 import { Targeting } from "../sim/kits";
-import { RECALL_TIME, TICK_RATE, xpToNextLevel } from "../sim/constants";
+import { CHAMPIONS, RECALL_TIME, TICK_RATE, xpToNextLevel } from "../sim/constants";
 import { canShop } from "../sim/progression";
 import {
   ABILITY_SLOTS,
@@ -33,6 +33,9 @@ export interface AbilityHud {
 }
 
 export interface ScoreHud {
+  playerId: PlayerId;
+  // the player's, or the champion's for bots
+  name: string;
   champion: ChampionName;
   team: Team;
   level: number;
@@ -90,12 +93,15 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 function score(
   champ: Champion,
   playerId: PlayerId,
-  over: boolean
+  over: boolean,
+  name: string | null
 ): ScoreHud {
   const rounded = Object.fromEntries(
     Object.entries(champ.stats).map(([stat, n]) => [stat, Math.round(n)])
   ) as unknown as MatchStats;
   return {
+    playerId: champ.playerId,
+    name: name ?? CHAMPIONS[champ.champion].name,
     own: champ.playerId === playerId,
     bot: champ.bot != null,
     stats: over ? rounded : null,
@@ -112,7 +118,10 @@ function score(
 export function computeHud(
   state: GameState,
   playerId: PlayerId,
-  view: { debug: boolean; shopOpen: boolean; announcement: Announcement | null }
+  view: { debug: boolean; shopOpen: boolean;
+    announcement: Announcement | null;
+    names: (string | null)[];
+  }
 ): HudState | null {
   const champ = championOf(state, playerId);
   if (champ == null) {
@@ -169,7 +178,12 @@ export function computeHud(
     canRecall: state.rules.recall,
     scores: state.units
       .filter((u): u is Champion => u.kind === "champion")
-      .map((c) => score(c, playerId, state.winner != null)),
+      .map((c) => score(
+          c,
+          playerId,
+          state.winner != null,
+          view.names[c.playerId] ?? null
+        )),
     gameTime: Math.floor(state.tick / TICK_RATE),
     winner: state.winner,
     debug: view.debug,

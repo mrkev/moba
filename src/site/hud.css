@@ -487,3 +487,43 @@
     top: 30%;
   }
 }
+
+.hud-name {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-social {
+  position: relative;
+}
+
+.hud-emotes {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 4px;
+}
+
+.touch-hud .hud-emotes {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.hud-emotes button {
+  min-height: 40px;
+  padding: 4px;
+}
+
+.hud-emotes img {
+  height: 26px;
+  image-rendering: pixelated;
+}
+
+.hud-emotes .hud-ping {
+  grid-column: 1 / -1;
+}

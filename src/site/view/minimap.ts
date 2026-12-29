@@ -1,6 +1,7 @@
 import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
 import { GameState, PlayerId, Team } from "../sim/types";
+import { Vec } from "../sim/vec";
 import { championOf, isHidden, isVulnerable } from "../sim/world";
 
 const TEAM_COLORS: Record<Team, string> = {
@@ -75,7 +76,8 @@ export class Minimap {
     canvas: HTMLCanvasElement,
     state: GameState,
     playerId: PlayerId,
-    viewport: ex.BoundingBox
+    viewport: ex.BoundingBox,
+    pings: { pos: Vec; age: number }[]
   ) {
     const ctx = canvas.getContext("2d");
     if (ctx == null) {
@@ -161,6 +163,13 @@ export class Minimap {
       ctx.fill();
       ctx.stroke();
       ctx.lineWidth = 1;
+    }
+
+    ctx.strokeStyle = "#ffd84a";
+    for (const { pos, age } of pings) {
+      ctx.beginPath();
+      ctx.arc(px(pos.x), py(pos.y), 3 + ((age / 60) % 12), 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";

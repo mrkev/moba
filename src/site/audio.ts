@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { load, store } from "./storage";
 import { AbilitySlot, ChampionName, ZoneLook } from "./sim/types";
 
 const SOUNDS = [
@@ -65,14 +66,6 @@ export const BLAST_SOUNDS: Record<ZoneLook, SoundName | null> = {
 
 const STORAGE_KEY = "moba-muted";
 
-function storedMuted(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 // Sounds and music. Browsers only allow them after the player clicked, tapped
 // or typed something.
 class GameAudio {
@@ -82,7 +75,7 @@ class GameAudio {
   private readonly lastPlayed = new Map<SoundName, number>();
   private wantedMusic: MusicName | null = null;
   private music: { name: MusicName; stop(): void } | null = null;
-  private muted = storedMuted();
+  private muted = load("local", STORAGE_KEY) === "1";
   private readonly listeners = new Set<() => void>();
 
   constructor() {
@@ -106,11 +99,7 @@ class GameAudio {
 
   toggleMuted() {
     this.muted = !this.muted;
-    try {
-      localStorage.setItem(STORAGE_KEY, this.muted ? "1" : "0");
-    } catch {
-      // not allowed to remember it
-    }
+    store("local", STORAGE_KEY, this.muted ? "1" : "0");
     if (this.master) {
       this.master.gain.value = this.muted ? 0 : 1;
     }
@@ -123,7 +112,7 @@ class GameAudio {
       this.master = this.context.createGain();
       this.master.gain.value = this.muted ? 0 : 1;
       this.master.connect(this.context.destination);
-      SOUNDS.forEach((name) => void this.load(name));
+      SOUNDS.forEach((name) => void this.fetch(name));
       void this.updateMusic();
     }
     if (this.context.state !== "running" && !document.hidden) {
@@ -131,7 +120,7 @@ class GameAudio {
     }
   }
 
-  private load(name: string): Promise<AudioBuffer> {
+  private fetch(name: string): Promise<AudioBuffer> {
     let buffer = this.buffers.get(name);
     if (!buffer) {
       buffer = fetch(`assets/rift/Audio/${name}.mp3`)
@@ -146,7 +135,7 @@ class GameAudio {
   }
 
   private async start(name: string, volume: number, loop: boolean) {
-    const buffer = await this.load(name);
+    const buffer = await this.fetch(name);
     const source = this.context!.createBufferSource();
     source.buffer = buffer;
     source.loop = loop;
@@ -169,7 +158,7 @@ class GameAudio {
     }
     this.lastPlayed.set(name, now);
     this.start(name, volume * (VOLUME[name] ?? 0.6), false).catch(() => {
-      // already reported by load
+      // already reported by fetch
     });
   }
 
@@ -204,7 +193,7 @@ class GameAudio {
         source.stop();
       }
     } catch {
-      // already reported by load
+      // already reported by fetch
     }
   }
 }

@@ -298,6 +298,9 @@ export interface GameState {
   winner: Team | null;
 }
 
+export const EMOTES = ["happy", "love", "wow", "angry", "sad", "sleepy"] as const;
+export type Emote = (typeof EMOTES)[number];
+
 export type Command =
   // move to a point, or attack the enemy unit there (right-click)
   | { type: "smartClick"; pos: Vec }
@@ -308,7 +311,12 @@ export type Command =
   | { type: "levelAbility"; slot: AbilitySlot }
   | { type: "recall" }
   | { type: "buy"; item: ItemId }
-  | { type: "sell"; slot: number };
+  | { type: "sell"; slot: number }
+  | { type: "emote"; emote: Emote }
+  // points something out to the team
+  | { type: "ping"; pos: Vec }
+  // from the host, when a player leaves (or comes back)
+  | { type: "setBot"; level: BotLevel | null };
 
 export interface PlayerInput {
   // held movement direction, e.g. from arrow keys; zero when none
@@ -347,6 +355,8 @@ export type SimEvent =
     }
   | { type: "heal"; unitId: EntityId; amount: number }
   | { type: "block"; unitId: EntityId }
+  | { type: "emote"; unitId: EntityId; emote: Emote }
+  | { type: "ping"; unitId: EntityId; team: Team; pos: Vec }
   | { type: "relic"; unitId: EntityId; pos: Vec }
   | { type: "recalled"; unitId: EntityId }
   | {

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { seatOf } from "../lobbyState";
 import { Match } from "../match";
 import { botInput } from "../sim/bot";
 import { TICK_MS } from "../sim/constants";
@@ -6,8 +7,9 @@ import { createGame } from "../sim/game";
 import { step } from "../sim/step";
 import { singleLaneMap } from "../sim/testing";
 import { ChampionName, GameState } from "../sim/types";
+import { championOf } from "../sim/world";
 import { hashState, Playout, TurnLog, TurnQueue } from "./lockstep";
-import { Session, SessionState } from "./session";
+import { SavedSession, Session, SessionState } from "./session";
 import { PeerId, Transport, TransportHandlers } from "./transport";
 
 const FRAME_MS = 1000 / 60;
@@ -88,10 +90,12 @@ class Player {
       token = id,
       build = "1",
       autoPick = role === "host" ? "knight" : "sorcerer",
+      saved = null,
     }: {
       token?: string;
       build?: string;
       autoPick?: ChampionName | null;
+      saved?: SavedSession | null;
     } = {}
   ) {
     this.autoPick = autoPick;
@@ -99,6 +103,8 @@ class Player {
       role,
       build,
       token,
+      name: id,
+      saved,
       connect: room.connect(id),
       onMatch: (match) => {
         this.match = match;
@@ -110,6 +116,16 @@ class Player {
     });
   }
 
+  get seat() {
+    const { status } = this;
+    return status?.lobby ? seatOf(status.lobby, status.you) : null;
+  }
+
+  pick(champion: ChampionName) {
+    this.session.act({ type: "pick", champion });
+    this.session.act({ type: "ready", ready: true });
+  }
+
   get champions() {
     return this.game?.units
       .filter((u) => u.kind === "champion")
@@ -117,9 +133,8 @@ class Player {
   }
 
   frame() {
-    const { status } = this;
-    if (this.autoPick && status?.status === "select" && !status.own.ready) {
-      this.session.select({ champion: this.autoPick, ready: true });
+    if (this.autoPick && this.status?.status === "lobby" && !this.seat?.ready) {
+      this.pick(this.autoPick);
     }
     const { match, game } = this;
     if (!match || !game) {
@@ -174,62 +189,69 @@ test("both players compute the same game, with uneven latency", () => {
   );
 });
 
-test("the game starts once both players are ready, with their picks", () => {
+test("the game starts once everyone is ready, with their picks", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host", { autoPick: null });
   const guest = new Player(room, "g", "guest", { autoPick: null });
   run(room, 30, host, guest);
-  expect(host.status?.status).toBe("select");
-  expect(guest.status?.status).toBe("select");
+  expect(host.status?.status).toBe("lobby");
+  expect(guest.status?.status).toBe("lobby");
+  expect(guest.status?.lobby).toEqual(host.status?.lobby);
 
-  // can't be ready without a champion
-  guest.session.select({ ready: true });
+  guest.pick("monk");
   run(room, 30, host, guest);
-  expect(host.status?.opponent.ready).toBe(false);
-
-  guest.session.select({ champion: "monk" });
-  guest.session.select({ ready: true });
-  run(room, 30, host, guest);
-  expect(host.status?.opponent).toEqual({ champion: "monk", ready: true });
+  expect(guest.seat).toMatchObject({ champion: "monk", ready: true });
   expect(host.match).toBeNull();
 
   // changed their mind
-  guest.session.select({ ready: false });
+  guest.session.act({ type: "ready", ready: false });
   run(room, 10, host, guest);
-  host.session.select({ champion: "ninja", ready: true });
+  host.pick("ninja");
   run(room, 30, host, guest);
-  expect(guest.status?.opponent).toEqual({ champion: "ninja", ready: true });
   expect(host.match).toBeNull();
   expect(guest.match).toBeNull();
 
-  guest.session.select({ champion: "hunter", ready: true });
+  guest.pick("hunter");
   run(room, 120, host, guest);
   expect(host.champions).toEqual(["ninja", "hunter"]);
   expect(guest.champions).toEqual(["ninja", "hunter"]);
+  expect(guest.match?.players.map((p) => p.name)).toEqual(["h", "g"]);
   expectSameGame(host, guest, 60);
 });
 
-test("nobody is ready anymore after a disconnect in champion select", () => {
+test("five friends and a bot play three against three", () => {
+  const room = new FakeRoom();
+  const host = new Player(room, "h", "host", { autoPick: null });
+  const guests = ["a", "b", "c", "d"].map(
+    (id) => new Player(room, id, "guest")
+  );
+  run(room, 60, host, ...guests);
+  expect(host.match).toBeNull();
+  host.pick("knight");
+  run(room, 60 * 20, host, ...guests);
+  expect(host.match?.players).toHaveLength(6);
+  expect(host.match?.players.filter((p) => p.bot)).toHaveLength(1);
+  const ids = [host, ...guests].map((p) => p.match?.playerId);
+  expect(new Set(ids).size).toBe(5);
+  guests.forEach((guest) => expectSameGame(host, guest, 18 * 60));
+});
+
+test("leaving champion select opens the seat for someone else", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host", { autoPick: null });
   const guest = new Player(room, "g", "guest", { autoPick: null });
   run(room, 30, host, guest);
-  host.session.select({ champion: "ninja", ready: true });
+  host.pick("ninja");
   room.disconnect("g");
   run(room, 30, host);
-  expect(host.status?.status).toBe("waiting");
-
-  const refreshed = new Player(room, "g2", "guest", { token: "g" });
-  run(room, 60, host, refreshed);
-  expect(host.match).toBeNull();
-  expect(host.status?.own).toEqual({ champion: "ninja", ready: false });
-  expect(refreshed.status?.opponent.champion).toBe("ninja");
-  host.session.select({ ready: true });
-  run(room, 60, host, refreshed);
-  expect(refreshed.champions).toEqual(["ninja", "sorcerer"]);
+  expect(host.status?.lobby?.seats[1].kind).toBe("open");
+  expect(host.seat?.ready).toBe(true);
+  const other = new Player(room, "x", "guest");
+  run(room, 60, host, other);
+  expect(other.champions).toEqual(["ninja", "sorcerer"]);
 });
 
-test("pauses when the guest drops, and continues when it reconnects", () => {
+test("pauses when a guest drops, and continues when it reconnects", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host");
   const guest = new Player(room, "g", "guest");
@@ -237,7 +259,8 @@ test("pauses when the guest drops, and continues when it reconnects", () => {
 
   room.disconnect("g");
   run(room, 60, host);
-  expect(host.status?.status).toBe("opponent-left");
+  expect(host.status?.status).toBe("paused");
+  expect(host.status?.missing).toEqual(["g"]);
   const pausedAt = host.ticks;
   run(room, 300, host);
   expect(host.ticks).toBe(pausedAt);
@@ -249,6 +272,37 @@ test("pauses when the guest drops, and continues when it reconnects", () => {
   expect(host.ticks).toBeGreaterThan(pausedAt + 600);
   expect(refreshed.champions).toEqual(["knight", "sorcerer"]);
   expectSameGame(host, refreshed, 1200);
+});
+
+test("a bot can take over for someone who left, until they're back", () => {
+  const room = new FakeRoom();
+  const host = new Player(room, "h", "host", { autoPick: null });
+  const a = new Player(room, "a", "guest");
+  const b = new Player(room, "b", "guest");
+  run(room, 60, host, a, b);
+  host.pick("knight");
+  run(room, 600, host, a, b);
+  const seat = a.match!.playerId;
+  const botOf = (player: Player) => championOf(player.game!, seat)!.bot;
+
+  room.disconnect("a");
+  run(room, 60, host, b);
+  expect(b.status?.status).toBe("paused");
+  expect(b.status?.missing).toEqual(["a"]);
+  const pausedAt = host.ticks;
+  host.session.continueWithBots();
+  run(room, 600, host, b);
+  expect(b.status?.status).toBe("playing");
+  expect(host.ticks).toBeGreaterThan(pausedAt + 500);
+  expect(botOf(b)).toBe("normal");
+  expectSameGame(host, b, 1000);
+
+  const back = new Player(room, "a2", "guest", { token: "a" });
+  run(room, 600, host, b, back);
+  expect(botOf(host)).toBeNull();
+  expect(back.match?.playerId).toBe(seat);
+  expectSameGame(host, back, 1500);
+  expectSameGame(host, b, 1500);
 });
 
 test("a refreshed guest gets its seat back before the old connection times out", () => {
@@ -264,37 +318,84 @@ test("a refreshed guest gets its seat back before the old connection times out",
   expectSameGame(host, refreshed, 600);
 });
 
-test("a refreshed host starts over with the same guest", () => {
+test("a refreshed host continues the game where it was", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host");
   const guest = new Player(room, "g", "guest");
-  run(room, 300, host, guest);
+  run(room, 900, host, guest);
+  const saved = JSON.parse(
+    JSON.stringify(host.session.save())
+  ) as SavedSession;
+  // turns that didn't make it into what was saved
+  run(room, 60, host, guest);
+  const { hashes } = host;
   room.disconnect("h");
-  expect(guest.status?.status).toBe("opponent-left");
-  const refreshed = new Player(room, "h2", "host");
-  // back to champion select, where the guest is no longer ready
-  guest.autoPick = null;
-  run(room, 60, refreshed, guest);
-  expect(guest.status?.status).toBe("select");
-  expect(guest.status?.own).toEqual({ champion: "sorcerer", ready: false });
-  guest.session.select({ ready: true });
-  run(room, 240, refreshed, guest);
+  expect(guest.status?.status).toBe("host-left");
+
+  const refreshed = new Player(room, "h2", "host", { saved });
+  run(room, 600, refreshed, guest);
   expect(guest.status?.status).toBe("playing");
-  expect(guest.ticks).toBeLessThan(300);
-  expectSameGame(refreshed, guest, 180);
+  expect(refreshed.ticks).toBeGreaterThan(1300);
+  expect(refreshed.hashes.slice(0, 13)).toEqual(hashes.slice(0, 13));
+  expectSameGame(refreshed, guest, 1300);
 });
 
-test("turns away a third player and mismatched versions", () => {
+test("a refreshed host goes back to the same lobby", () => {
+  const room = new FakeRoom();
+  const host = new Player(room, "h", "host", { autoPick: null });
+  const guest = new Player(room, "g", "guest", { autoPick: null });
+  run(room, 30, host, guest);
+  host.session.act({ type: "pick", champion: "monk" });
+  host.session.act({ type: "map", map: "rift" });
+  guest.session.act({ type: "pick", champion: "samurai" });
+  run(room, 30, host, guest);
+  const saved = host.session.save();
+  room.disconnect("h");
+  const refreshed = new Player(room, "h2", "host", { saved, autoPick: null });
+  run(room, 60, refreshed, guest);
+  expect(guest.status?.status).toBe("lobby");
+  expect(guest.status?.lobby?.map).toBe("rift");
+  expect(refreshed.seat?.champion).toBe("monk");
+  expect(guest.seat?.champion).toBe("samurai");
+});
+
+test("latecomers wait for the game to end, and other versions can't join", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host");
   const guest = new Player(room, "g", "guest");
   run(room, 60, host, guest);
-  const third = new Player(room, "x", "guest");
+  const late = new Player(room, "x", "guest", { autoPick: null });
   const old = new Player(room, "o", "guest", { build: "0" });
-  run(room, 60, host, guest, third, old);
-  expect(third.status?.status).toBe("full");
+  run(room, 60, host, guest, late, old);
+  expect(late.status?.status).toBe("started");
   expect(old.status?.status).toBe("build-mismatch");
   expect(host.status?.status).toBe("playing");
+
+  host.autoPick = guest.autoPick = null;
+  host.game!.winner = "red";
+  guest.game!.winner = "red";
+  run(room, 30, host, guest);
+  host.match!.restart();
+  run(room, 30, host, guest, late);
+  expect(late.status?.status).toBe("lobby");
+  expect(host.status?.lobby?.seats).toHaveLength(4);
+});
+
+test("turns away a seventh player", () => {
+  const room = new FakeRoom();
+  const host = new Player(room, "h", "host", { autoPick: null });
+  const guests = ["a", "b", "c", "d", "e", "f"].map(
+    (id) => new Player(room, id, "guest", { autoPick: null })
+  );
+  run(room, 60, host, ...guests);
+  expect(guests.map((g) => g.status?.status)).toEqual([
+    ...Array.from({ length: 5 }, () => "lobby"),
+    "full",
+  ]);
+  // until there's room
+  room.disconnect("b");
+  run(room, 60, host, ...guests);
+  expect(guests[5].status?.status).toBe("lobby");
 });
 
 test("notices when the games differ, and a refresh fixes it", () => {
@@ -313,7 +414,7 @@ test("notices when the games differ, and a refresh fixes it", () => {
   expectSameGame(host, refreshed, 900);
 });
 
-test("either player can ask for a rematch once the game is over", () => {
+test("anyone can ask for a rematch once the game is over", () => {
   const room = new FakeRoom();
   const host = new Player(room, "h", "host");
   const guest = new Player(room, "g", "guest");
@@ -331,9 +432,9 @@ test("either player can ask for a rematch once the game is over", () => {
   guest.match!.restart();
   run(room, 60, host, guest);
   // the same picks as before, until they change them
-  expect(host.status?.status).toBe("select");
-  expect(host.status?.own).toEqual({ champion: "knight", ready: false });
-  host.session.select({ champion: "samurai", ready: true });
+  expect(host.status?.status).toBe("lobby");
+  expect(host.seat).toMatchObject({ champion: "knight", ready: false });
+  host.pick("samurai");
   run(room, 240, host, guest);
   expect(host.match).not.toBe(first);
   expect(guest.champions).toEqual(["samurai", "sorcerer"]);

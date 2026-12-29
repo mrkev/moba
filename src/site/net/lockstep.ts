@@ -3,7 +3,7 @@ import { TICK_MS } from "../sim/constants";
 import { Command, GameState, PlayerId } from "../sim/types";
 import { isZero, Vec } from "../sim/vec";
 
-// Both players run the same deterministic simulation. The host bundles
+// Everyone runs the same deterministic simulation. The host bundles
 // everyone's inputs into turns, and each side simulates a turn only once it
 // has it, so they always compute the same game.
 
@@ -19,9 +19,16 @@ export interface Turn {
 // Host side: collects inputs and closes them into turns.
 export class TurnLog {
   // every turn where someone did something, for players who reconnect
-  private readonly history: Turn[] = [];
+  private readonly history: Turn[];
   private pending = new Map<PlayerId, { move: Vec; commands: Command[] }>();
-  nextIndex = 0;
+
+  // continues from an earlier log's turns, all of them before nextIndex
+  constructor(
+    turns: Turn[] = [],
+    public nextIndex = 0
+  ) {
+    this.history = [...turns];
+  }
 
   addInput(playerId: PlayerId, move: Vec, commands: Command[]) {
     const pending = this.pending.get(playerId);

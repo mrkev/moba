@@ -1,9 +1,10 @@
 import { joinRoom } from "trystero";
-import { Selection } from "../match";
+import { LobbyAction, LobbyState, MapId, PersonId } from "../lobbyState";
 import { PlayerSetup } from "../sim/game";
-import { Command, PlayerId } from "../sim/types";
+import { ChampionName, Command, PlayerId } from "../sim/types";
 import { Vec } from "../sim/vec";
 import { Turn } from "./lockstep";
+import { TURN_SERVERS } from "./turn";
 
 export type PeerId = string;
 
@@ -14,29 +15,35 @@ export type Message =
       build: string;
       // identifies the browser tab, to give it its seat back after a refresh
       token: string;
+      name: string;
       // what it already has, when reconnecting
       match: string | null;
       nextTurn: number;
-      selection: Selection;
+      champion: ChampionName | null;
     }
+  | { type: "action"; action: LobbyAction }
   | { type: "input"; match: string; move: Vec; commands: Command[] }
   | { type: "checksum"; match: string; tick: number; hash: number }
   | { type: "rematch"; match: string }
-  // both ways, in champion select. From the host it also means that's where
-  // we are, e.g. after a game.
-  | { type: "select"; selection: Selection }
   // host to guest
+  // means the lobby is where we are, e.g. after a game
+  | { type: "lobby"; lobby: LobbyState; you: PersonId }
   | {
       type: "start";
       match: string;
+      map: MapId;
       playerId: PlayerId;
       players: PlayerSetup[];
       // the game so far: turns with inputs, out of all those before `until`
       turns: Turn[];
       until: number;
+      lobby: LobbyState;
+      you: PersonId;
     }
   | { type: "turn"; match: string; turn: Turn }
-  | { type: "reject"; reason: "full" | "build" }
+  // paused while there's anyone
+  | { type: "waiting-for"; missing: string[] }
+  | { type: "reject"; reason: "full" | "started" | "build" }
   | { type: "desync"; match: string };
 
 export interface TransportHandlers {
@@ -60,7 +67,11 @@ export function trysteroTransport(
 ): Transport {
   const room = joinRoom(
     // a new identity per tab, so two tabs in one browser can play each other
-    { appId: "mrkev/moba", identity: "none" },
+    {
+      appId: "mrkev/moba",
+      identity: "none",
+      ...(TURN_SERVERS && { turnConfig: TURN_SERVERS }),
+    },
     roomId
   );
   const action = room.makeAction<Message>("game");

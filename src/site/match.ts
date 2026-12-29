@@ -1,45 +1,21 @@
+import { MapId } from "./lobbyState";
 import { TICK_MS } from "./sim/constants";
 import { PlayerSetup } from "./sim/game";
 import {
-  ChampionName,
   Command,
   GameState,
   PlayerId,
   PlayerInput,
-  Team,
 } from "./sim/types";
 import { Vec } from "./sim/vec";
 
 export type TickInputs = Record<PlayerId, PlayerInput>;
 
-const TEAM_OF_PLAYER: Team[] = ["blue", "red"];
-
-export function teamOf(playerId: PlayerId): Team {
-  return TEAM_OF_PLAYER[playerId];
-}
-
-// for 1v1: who plays what, by player id
-export function setup(champions: [ChampionName, ChampionName]): PlayerSetup[] {
-  return champions.map((champion, playerId) => ({
-    playerId,
-    team: teamOf(playerId),
-    champion,
-    bot: null,
-  }));
-}
-
-// a player in champion select
-export interface Selection {
-  champion: ChampionName | null;
-  ready: boolean;
-}
-
-export const NO_SELECTION: Selection = { champion: null, ready: false };
-
 // Decides when the simulation ticks and with whose inputs: a local game
-// against the bot, or an online one.
+// against bots, or an online one.
 export interface Match {
   readonly playerId: PlayerId;
+  readonly map: MapId;
   readonly players: PlayerSetup[];
   // called every frame with what the player at this screen did
   setLocalInput(move: Vec, commands: Command[]): void;
@@ -56,14 +32,15 @@ export interface Match {
 // was in the background
 const MAX_FRAME_MS = 250;
 
-export class BotMatch implements Match {
-  readonly playerId: PlayerId = 0;
+export class LocalMatch implements Match {
   private accumulator = 0;
   private move: Vec = { x: 0, y: 0 };
   // since the last tick
   private commands: Command[] = [];
 
   constructor(
+    readonly map: MapId,
+    readonly playerId: PlayerId,
     readonly players: PlayerSetup[],
     readonly restart: () => void
   ) {}
