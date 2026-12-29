@@ -36,8 +36,15 @@ export interface AbilityDef {
   targeting: Targeting;
   // how far it reaches, in px
   range: number;
+  // size of the area it hits, 0 when it hits nothing
+  radius: number;
+  // moves the champion rather than hitting enemies
+  dash?: boolean;
   cast(ctx: CastContext): void;
 }
+
+const ROCK_RADIUS = 4;
+const METEOR_RADIUS = 32;
 
 // levels at which the ultimate's ranks unlock
 const ULTIMATE_LEVELS = [6, 11, 16];
@@ -59,6 +66,7 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
     manaCost: [40, 45, 50, 55, 60],
     targeting: "direction",
     range: 160,
+    radius: ROCK_RADIUS,
     cast({ state, champ, rank, target }) {
       state.projectiles.push({
         kind: "skillshot",
@@ -70,7 +78,7 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
         damage:
           byRank([70, 110, 150, 190, 230], rank) + 0.8 * champ.abilityPower,
         dir: target,
-        radius: 4,
+        radius: ROCK_RADIUS,
         distanceLeft: 160,
         slow: { amount: 0.3, duration: seconds(1.5) },
       });
@@ -84,6 +92,7 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
     manaCost: [50, 50, 50, 50, 50],
     targeting: "self",
     range: 0,
+    radius: 0,
     cast({ state, champ, rank }) {
       addEffect(champ, {
         kind: "haste",
@@ -101,6 +110,8 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
     manaCost: [60, 60, 60, 60, 60],
     targeting: "point",
     range: 64,
+    radius: 0,
+    dash: true,
     cast({ champ, target }) {
       stopMoving(champ);
       champ.order = { type: "idle" };
@@ -117,13 +128,14 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
     manaCost: [100, 100, 100],
     targeting: "point",
     range: 140,
+    radius: METEOR_RADIUS,
     cast({ state, champ, rank, target }) {
       state.zones.push({
         id: newId(state),
         team: champ.team,
         sourceId: champ.id,
         pos: { ...target },
-        radius: 32,
+        radius: METEOR_RADIUS,
         damage: byRank([200, 320, 440], rank) + champ.abilityPower,
         createdTick: state.tick,
         detonateTick: state.tick + seconds(1),

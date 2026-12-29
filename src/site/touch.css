@@ -1,0 +1,276 @@
+/* The page is a game, not a document: no scrolling, zooming or selecting. */
+.touch,
+.touch body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-hud {
+  /* clear of notches and rounded corners */
+  --left: max(8px, env(safe-area-inset-left));
+  --right: max(8px, env(safe-area-inset-right));
+  --top: max(8px, env(safe-area-inset-top));
+  --bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.touch-surface {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+
+.touch-stick {
+  position: absolute;
+  left: calc(var(--left) + 80px);
+  top: calc(100% - var(--bottom) - 80px);
+  width: 96px;
+  height: 96px;
+  margin: -48px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.2);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.touch-stick.active {
+  opacity: 1;
+}
+
+.touch-stick .knob {
+  position: absolute;
+  inset: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.touch-top {
+  position: fixed;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.touch-top > * {
+  pointer-events: auto;
+}
+
+.touch-top .hud-minimap {
+  position: static;
+  width: 112px;
+  height: 112px;
+  flex: none;
+}
+
+.touch-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 136px;
+}
+
+.touch-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.touch-hud .touch-buttons button,
+.touch-score button {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 4px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: #2a2d36;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.touch-score {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.touch-score .team-blue {
+  color: #7fc0ff;
+}
+
+.touch-score .team-red {
+  color: #ff8a8a;
+}
+
+.touch-score button {
+  flex: none;
+  width: 40px;
+  font-size: 18px;
+}
+
+.touch-respawn {
+  position: fixed;
+  top: 40%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: bold;
+  text-shadow: 0 0 4px black;
+  pointer-events: none;
+}
+
+/* A point in the corner that the buttons are placed around. */
+.touch-actions {
+  position: fixed;
+  right: calc(var(--right) + 46px);
+  bottom: calc(var(--bottom) + 46px);
+  width: 0;
+  height: 0;
+}
+
+.touch-actions.dead {
+  opacity: 0.5;
+}
+
+.touch-button {
+  --size: 54px;
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  left: calc(var(--dx) - var(--size) / 2);
+  top: calc(var(--dy) - var(--size) / 2);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background: rgba(28, 31, 40, 0.8);
+  color: inherit;
+  font-size: 24px;
+  touch-action: none;
+}
+
+.touch button:focus {
+  outline: none;
+}
+
+.touch-attack {
+  --size: 80px;
+  font-size: 34px;
+}
+
+.touch-attack.held {
+  background: rgba(150, 50, 50, 0.9);
+}
+
+.touch-ability.unlearned {
+  opacity: 0.45;
+}
+
+.touch-ability.no-mana {
+  color: var(--mana);
+}
+
+.touch-ability .cooldown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.touch-ability .pips {
+  position: absolute;
+  bottom: 5px;
+  display: flex;
+  gap: 2px;
+}
+
+.touch-ability .pips span {
+  width: 4px;
+  height: 3px;
+  background: #555;
+}
+
+.touch-ability .pips span.on {
+  background: var(--gold);
+}
+
+.touch-level-up {
+  --size: 38px;
+  background: var(--gold);
+  border-color: #fff;
+  color: #222;
+  font-weight: bold;
+}
+
+.touch-cancel {
+  --size: 60px;
+  border-color: #ff8a8a;
+  color: #ff8a8a;
+  font-size: 30px;
+}
+
+.touch-cancel.over {
+  background: #b03030;
+  color: #fff;
+}
+
+.touch-hud .hud-shop {
+  top: var(--top);
+  bottom: var(--bottom);
+  width: min(400px, 100vw - 16px);
+  box-sizing: border-box;
+  max-height: none;
+  touch-action: pan-y;
+  font-size: 14px;
+}
+
+.touch-hud .hud-shop button {
+  min-height: 40px;
+  min-width: 52px;
+  font-size: 14px;
+}
+
+.touch-hud .hud-shop .hud-items {
+  grid-template-columns: repeat(6, 1fr);
+  margin: 8px 0;
+}
+
+.touch-hud .hud-shop .hud-item {
+  width: auto;
+  min-width: 0;
+  font-size: 20px;
+}
+
+.touch .hud-dialog button,
+.touch .hud-end button {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* iOS zooms in on smaller text fields */
+.touch .hud-invite input {
+  font-size: 16px;
+}
+
+.touch button:disabled:not(.touch-button, .hud-item) {
+  opacity: 0.4;
+}

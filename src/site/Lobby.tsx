@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AppState, GameApp } from "./GameApp";
 import "./hud.css";
+import { IS_TOUCH } from "./touch";
 
 export function Menu({ game }: { game: GameApp }) {
   return (
@@ -35,6 +36,17 @@ function InviteLink({ url }: { url: string }) {
       >
         {copied ? "Copied" : "Copy"}
       </button>
+      {IS_TOUCH && "share" in navigator && (
+        <button
+          onClick={() => {
+            navigator.share({ title: "Play MOBA with me", url }).catch(() => {
+              // closed without sharing
+            });
+          }}
+        >
+          Share
+        </button>
+      )}
     </div>
   );
 }

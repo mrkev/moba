@@ -1,4 +1,4 @@
-import { abilityDef, canCast, canLevelAbility } from "../sim/abilities";
+import { abilityDef, canCast, canLevelAbility, Targeting } from "../sim/abilities";
 import { RECALL_TIME, TICK_RATE, xpToNextLevel } from "../sim/constants";
 import { canShop } from "../sim/progression";
 import {
@@ -24,6 +24,7 @@ export interface AbilityHud {
   manaCost: number;
   canLevel: boolean;
   castable: boolean;
+  targeting: Targeting;
 }
 
 export interface ScoreHud {
@@ -130,6 +131,7 @@ export function computeHud(
         manaCost: def.manaCost[Math.max(0, rank - 1)],
         canLevel: canLevelAbility(champ, slot),
         castable: canCast(champ, slot),
+        targeting: def.targeting,
       };
     }),
     items: [...champ.items],

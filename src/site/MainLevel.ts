@@ -2,11 +2,13 @@ import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
 import { Match, PLAYERS, teamOf } from "./match";
 import { abilityDef } from "./sim/abilities";
+import { attackTarget, quickCastAim } from "./sim/autoTarget";
 import { createGame } from "./sim/game";
 import { MapData } from "./sim/mapData";
 import { step } from "./sim/step";
 import {
   AbilitySlot,
+  Champion,
   Command,
   EntityId,
   GameState,
@@ -16,8 +18,15 @@ import {
   Team,
   Unit,
 } from "./sim/types";
-import { add, scale } from "./sim/vec";
-import { championOf, getUnit, isVulnerable } from "./sim/world";
+import { add, isZero, scale, Vec } from "./sim/vec";
+import {
+  canAttack,
+  championOf,
+  getUnit,
+  isVulnerable,
+  unitAt,
+} from "./sim/world";
+import { IS_TOUCH } from "./touch";
 import {
   ExplosionActor,
   FloatingText,
@@ -27,6 +36,7 @@ import {
   UnitActor,
   ZoneActor,
 } from "./view/actors";
+import { AimOverlay } from "./view/aimOverlay";
 import { drawSimDebug } from "./view/debugDraw";
 import { computeHud, hudEqual, HudState } from "./view/hud";
 import { Minimap, renderMapImage } from "./view/minimap";
@@ -53,6 +63,17 @@ const ABILITY_KEYS: Partial<Record<ex.Keys, AbilitySlot>> = {
   [ex.Keys.R]: "r",
 };
 
+// On touch screens the map fills the screen, however it's held. This is how
+// much of it shows along the shorter side, in px.
+const TOUCH_VIEW_SIZE = 190;
+// a tap on the attack button holds still this long, enough to get a hit in
+const ATTACK_TAP_MS = 150;
+// If the champion isn't attacking this long after being told to (it dashed, for
+// example), tell it again. Leaves time for the order to go through online.
+const REPEAT_ATTACK_MS = 400;
+// how far from an enemy still counts as tapping it, in px
+const TAP_SLACK = 8;
+
 const GOLD_TEXT = ex.Color.fromHex("#ffd84a");
 const LEVEL_TEXT = ex.Color.fromHex("#9ee7ff");
 
@@ -65,6 +86,15 @@ export class MainLevel extends ex.Scene {
   // input events since the last frame
   private commands: Command[] = [];
   private shopOpen = false;
+
+  // touch controls
+  private stick: Vec = { x: 0, y: 0 };
+  private attackHeld = false;
+  // ms left of standing still to attack
+  private attackTimeLeft = 0;
+  private lastAttackOrder: EntityId | null = null;
+  private sinceAttackOrder = 0; // ms
+  private readonly aimOverlay = new AimOverlay();
 
   private readonly unitActors = new Map<
     EntityId,
@@ -111,6 +141,16 @@ export class MainLevel extends ex.Scene {
     // which nothing uses; drawSimDebug shows what the simulation collides with
     game.debug.collider.showGeometry = false;
     game.debug.tilemap.showColliderGeometry = false;
+
+    if (IS_TOUCH) {
+      this.add(this.aimOverlay);
+      const fit = () => {
+        const { width, height } = game.screen.resolution;
+        this.camera.zoom = Math.min(width, height) / TOUCH_VIEW_SIZE;
+      };
+      fit();
+      game.screen.events.on("resize", fit);
+    }
 
     // right-click is for moving, not the browser's menu
     game.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -192,6 +232,7 @@ export class MainLevel extends ex.Scene {
     this.projectileActors.clear();
     this.zoneActors.clear();
     this.commands = [];
+    this.lastAttackOrder = null;
     this.shopOpen = false;
 
     this.match = match;
@@ -236,6 +277,10 @@ export class MainLevel extends ex.Scene {
     if (keyboard.isHeld(ex.Keys.Up)) move.y -= 1;
     if (keyboard.isHeld(ex.Keys.Down)) move.y += 1;
 
+    if (isZero(move) && !this.touchAttack(state, elapsed)) {
+      move.x = this.stick.x;
+      move.y = this.stick.y;
+    }
     match.setLocalInput(move, this.commands);
     this.commands = [];
 
@@ -248,6 +293,9 @@ export class MainLevel extends ex.Scene {
       }
     }
     this.syncView(state, events, elapsed);
+    if (IS_TOUCH) {
+      this.aimOverlay.sync(state, championOf(state, this.playerId));
+    }
     if (game.isDebug) {
       drawSimDebug(state, this.map);
     }
@@ -268,6 +316,99 @@ export class MainLevel extends ex.Scene {
         target: add(champion.pos, scale(champion.facing, reach)),
       });
     }
+  }
+
+  // Touch controls.
+
+  // direction to walk in, zero to stop
+  setStick(direction: Vec) {
+    this.stick = direction;
+  }
+
+  holdAttack(held: boolean) {
+    this.attackHeld = held;
+    if (held) {
+      this.attackTimeLeft = ATTACK_TAP_MS;
+      this.lastAttackOrder = null;
+    }
+  }
+
+  // Goes after enemies while the attack button is held. Returns whether the
+  // champion is busy with that, instead of walking where the stick points.
+  private touchAttack(state: GameState, elapsed: number): boolean {
+    if (!this.attackHeld && this.attackTimeLeft <= 0) {
+      return false;
+    }
+    this.attackTimeLeft -= elapsed;
+    const champion = championOf(state, this.playerId);
+    const target = champion && attackTarget(state, champion);
+    if (!target) {
+      this.lastAttackOrder = null;
+      return false;
+    }
+    this.sinceAttackOrder += elapsed;
+    const ignored =
+      champion.order.type !== "attack" &&
+      this.sinceAttackOrder > REPEAT_ATTACK_MS;
+    if (target.id !== this.lastAttackOrder || ignored) {
+      this.lastAttackOrder = target.id;
+      this.sinceAttackOrder = 0;
+      this.commands.push({ type: "attack", targetId: target.id });
+    }
+    return true;
+  }
+
+  // attacks the enemy at a point on the page, if there is one
+  tap(pageX: number, pageY: number) {
+    const { state } = this;
+    const champion = state && championOf(state, this.playerId);
+    if (!champion) {
+      return;
+    }
+    const { x, y } = this.engine.screen.pageToWorldCoordinates(
+      ex.vec(pageX, pageY)
+    );
+    const target = unitAt(state, { x, y }, TAP_SLACK);
+    if (target && canAttack(state, champion, target)) {
+      this.commands.push({ type: "attack", targetId: target.id });
+    }
+  }
+
+  // Shows where an ability would go. The offset is from the champion, as a
+  // fraction of the ability's range; null to use the automatic aim.
+  aim(slot: AbilitySlot, offset: Vec | null) {
+    this.aimOverlay.aim = {
+      slot,
+      target: (state, champion) =>
+        this.aimPoint(state, champion, slot, offset),
+    };
+  }
+
+  cancelAim() {
+    this.aimOverlay.aim = null;
+  }
+
+  castAimed(slot: AbilitySlot, offset: Vec | null) {
+    this.cancelAim();
+    const champion = this.state && championOf(this.state, this.playerId);
+    if (this.state && champion) {
+      this.commands.push({
+        type: "cast",
+        slot,
+        target: this.aimPoint(this.state, champion, slot, offset),
+      });
+    }
+  }
+
+  private aimPoint(
+    state: GameState,
+    champion: Champion,
+    slot: AbilitySlot,
+    offset: Vec | null
+  ): Vec {
+    return offset
+      ? add(champion.pos, scale(offset, abilityDef(champion, slot).range))
+      : quickCastAim(state, champion, slot, this.stick);
   }
 
   levelAbility(slot: AbilitySlot) {

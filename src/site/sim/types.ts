@@ -189,6 +189,8 @@ export interface GameState {
 export type Command =
   // move to a point, or attack the enemy unit there (right-click)
   | { type: "smartClick"; pos: Vec }
+  // go after a specific enemy (touch controls)
+  | { type: "attack"; targetId: EntityId }
   // cast an ability aimed at a point (ignored by self-cast abilities)
   | { type: "cast"; slot: AbilitySlot; target: Vec }
   | { type: "levelAbility"; slot: AbilitySlot }

@@ -1,0 +1,164 @@
+import { useEffect, useRef } from "react";
+import type { MainLevel } from "./MainLevel";
+import { ITEM_IDS, ITEMS } from "./sim/items";
+import { IS_TOUCH } from "./touch";
+import { HudState } from "./view/hud";
+import {
+  describeItem,
+  formatTime,
+  ITEM_ICONS,
+  preventFocus,
+} from "./view/hudText";
+
+export function Meter({
+  value,
+  max,
+  color,
+  label,
+}: {
+  value: number;
+  max: number;
+  color: string;
+  label?: string;
+}) {
+  return (
+    <div className="hud-meter">
+      <div
+        className="fill"
+        style={{
+          width: `${max > 0 ? (value / max) * 100 : 0}%`,
+          background: color,
+        }}
+      />
+      {label && <div className="label">{label}</div>}
+    </div>
+  );
+}
+
+export function Items({ hud, level }: { hud: HudState; level: MainLevel }) {
+  return (
+    <div className="hud-items">
+      {hud.items.map((item, slot) => (
+        <button
+          key={slot}
+          className="hud-item"
+          disabled={item == null || !hud.canShop}
+          onMouseDown={preventFocus}
+          onClick={() => level.sell(slot)}
+          title={
+            item
+              ? `${ITEMS[item].name}: ${describeItem(item)}${
+                  hud.canShop ? " (click to sell)" : ""
+                }`
+              : undefined
+          }
+        >
+          {item && <i className={ITEM_ICONS[item]}></i>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Shop({ hud, level }: { hud: HudState; level: MainLevel }) {
+  const full = !hud.items.includes(null);
+  return (
+    <div className="hud-panel hud-shop">
+      <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <b>Shop</b>
+        <span className="hud-dim">
+          {hud.canShop ? "" : "Go back to base to buy · "}
+          <button onMouseDown={preventFocus} onClick={() => level.toggleShop()}>
+            Close{IS_TOUCH ? "" : " (P)"}
+          </button>
+        </span>
+      </div>
+      {IS_TOUCH && <Items hud={hud} level={level} />}
+      {ITEM_IDS.map((id) => (
+        <div className="hud-shop-row" key={id}>
+          <i className={ITEM_ICONS[id]}></i>
+          <div>
+            <div>{ITEMS[id].name}</div>
+            <div className="hud-dim">{describeItem(id)}</div>
+          </div>
+          <span className="hud-gold">{ITEMS[id].cost}</span>
+          <button
+            disabled={!hud.canShop || full || hud.gold < ITEMS[id].cost}
+            onMouseDown={preventFocus}
+            onClick={() => level.buy(id)}
+          >
+            Buy
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const MINIMAP_SIZE = 176;
+
+// The scene draws into the canvas every frame; this handles the clicks.
+// Left-click (or drag) looks there, right-click moves there.
+export function Minimap({ level }: { level: MainLevel }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    level.attachMinimap(canvasRef.current);
+    return () => level.attachMinimap(null);
+  }, [level]);
+  const fractions = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clamp = (n: number) => Math.min(1, Math.max(0, n));
+    return [
+      clamp((e.clientX - rect.left) / rect.width),
+      clamp((e.clientY - rect.top) / rect.height),
+    ] as const;
+  };
+  return (
+    <canvas
+      ref={canvasRef}
+      className="hud-panel hud-minimap"
+      width={MINIMAP_SIZE}
+      height={MINIMAP_SIZE}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button === 0) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          level.minimapPeek(...fractions(e));
+        } else if (e.button === 2) {
+          level.minimapMove(...fractions(e));
+        }
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons & 1) {
+          level.minimapPeek(...fractions(e));
+        }
+      }}
+      onPointerUp={(e) => {
+        if (e.button === 0) {
+          level.minimapRelease();
+        }
+      }}
+    />
+  );
+}
+
+export function EndScreen({ hud, level }: { hud: HudState; level: MainLevel }) {
+  const won = hud.winner === hud.team;
+  return (
+    <div className="hud-overlay">
+      <div className="hud-panel hud-end">
+        <h1 className={won ? "victory" : "defeat"}>
+          {won ? "Victory" : "Defeat"}
+        </h1>
+        <div>Game length {formatTime(hud.gameTime)}</div>
+        {hud.scores.map((s) => (
+          <div key={s.champion + s.team}>
+            {s.team} · level {s.level} · {s.kills}/{s.deaths} ·{" "}
+            {s.creepScore} cs
+          </div>
+        ))}
+        <button onClick={() => level.restart()}>Play again</button>
+      </div>
+    </div>
+  );
+}

@@ -12,6 +12,7 @@ import {
 } from "./net/invite";
 import { Session, SessionState } from "./net/session";
 import { trysteroTransport } from "./net/transport";
+import { IS_TOUCH } from "./touch";
 
 export type AppState =
   | { mode: "menu" }
@@ -119,14 +120,18 @@ export class GameApp {
 
   private async startEngine() {
     const engine = new ex.Engine({
-      width: 400,
-      height: 500,
       backgroundColor: ex.Color.fromHex("#54C0CA"),
       pixelArt: true,
       antialiasing: false,
       // pixelRatio: 2,
-      resolution: { width: 200, height: 250 },
-      displayMode: ex.DisplayMode.FitScreen,
+      ...(IS_TOUCH
+        ? { displayMode: ex.DisplayMode.FillScreen }
+        : {
+            width: 400,
+            height: 500,
+            resolution: { width: 200, height: 250 },
+            displayMode: ex.DisplayMode.FitScreen,
+          }),
       scenes: { Level: this.level },
       pointerScope: ex.PointerScope.Canvas,
       // the menu already asked

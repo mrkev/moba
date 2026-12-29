@@ -103,6 +103,16 @@ export function updateChampion(
         champ.path = [];
         break;
       }
+      case "attack": {
+        const target = getUnit(state, command.targetId);
+        if (target && canAttack(state, champ, target)) {
+          champ.recallLeft = null;
+          champ.order = { type: "attack", targetId: target.id };
+          champ.repathIn = 0;
+          champ.path = [];
+        }
+        break;
+      }
       case "cast":
         castAbility(state, map, champ, command.slot, command.target, events);
         break;
