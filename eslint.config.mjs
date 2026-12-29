@@ -24,7 +24,7 @@ export default defineConfig(
         ...globals.browser,
       },
       parserOptions: {
-        projectService: true,
+        projectService: { EXPERIMENTAL_backend: "tsgo" },
         tsconfigRootDir: import.meta.dirname,
       },
     },
