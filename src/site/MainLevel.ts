@@ -63,9 +63,9 @@ const ABILITY_KEYS: Partial<Record<ex.Keys, AbilitySlot>> = {
   [ex.Keys.R]: "r",
 };
 
-// On touch screens the map fills the screen, however it's held. This is how
-// much of it shows along the shorter side, in px.
-const TOUCH_VIEW_SIZE = 190;
+// The map fills the window. This is how much of it shows along the shorter
+// side, in px; the longer side shows more.
+const VIEW_SIZE = IS_TOUCH ? 190 : 250;
 // a tap on the attack button holds still this long, enough to get a hit in
 const ATTACK_TAP_MS = 150;
 // If the champion isn't attacking this long after being told to (it dashed, for
@@ -86,6 +86,9 @@ export class MainLevel extends ex.Scene {
   // input events since the last frame
   private commands: Command[] = [];
   private shopOpen = false;
+
+  // how far the player zoomed in or out
+  private wheelZoom = 1;
 
   // touch controls
   private stick: Vec = { x: 0, y: 0 };
@@ -144,13 +147,9 @@ export class MainLevel extends ex.Scene {
 
     if (IS_TOUCH) {
       this.add(this.aimOverlay);
-      const fit = () => {
-        const { width, height } = game.screen.resolution;
-        this.camera.zoom = Math.min(width, height) / TOUCH_VIEW_SIZE;
-      };
-      fit();
-      game.screen.events.on("resize", fit);
     }
+    this.fitCamera(game);
+    game.screen.events.on("resize", () => this.fitCamera(game));
 
     // right-click is for moving, not the browser's menu
     game.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -158,10 +157,11 @@ export class MainLevel extends ex.Scene {
     game.input.pointers.primary.on("wheel", (wheelEvent) => {
       // wheel up
       if (wheelEvent.deltaY < 0) {
-        this.camera.zoom *= 1.01;
+        this.wheelZoom *= 1.01;
       } else {
-        this.camera.zoom /= 1.01;
+        this.wheelZoom /= 1.01;
       }
+      this.fitCamera(game);
     });
 
     game.input.keyboard.on("press", (e) => {
@@ -240,6 +240,11 @@ export class MainLevel extends ex.Scene {
     this.syncView(this.state, [], 0);
     this.lockCamera();
     this.updateHud();
+  }
+
+  private fitCamera(game: ex.Engine) {
+    const { width, height } = game.screen.resolution;
+    this.camera.zoom = (Math.min(width, height) / VIEW_SIZE) * this.wheelZoom;
   }
 
   // follows the player's champion, without showing past the map's edges
