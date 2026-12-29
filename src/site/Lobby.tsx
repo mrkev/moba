@@ -87,7 +87,7 @@ export function Lobby({
         {status === "waiting" && host && (
           <>
             <h2>Invite a friend</h2>
-            <div>Send them this link. The game starts when they open it.</div>
+            <div>Send them this link, and choose champions once they open it.</div>
             <InviteLink url={inviteUrl} />
             <div className="hud-dim">Keep this tab open.</div>
           </>
@@ -98,7 +98,6 @@ export function Lobby({
             <div className="hud-dim">They need to have the game open.</div>
           </>
         )}
-        {status === "ready" && <h2>Your friend is here!</h2>}
         {status === "opponent-left" && (
           <>
             <h2>Your friend disconnected</h2>

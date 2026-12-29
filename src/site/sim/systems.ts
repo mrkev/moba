@@ -16,6 +16,7 @@ import {
   MINIONS,
   perTick,
   RECALL_TIME,
+  RELIC,
   respawnTime,
   TICK_RATE,
   WAVES,
@@ -23,7 +24,7 @@ import {
   XP_RANGE,
 } from "./constants";
 import { nexusPos } from "./game";
-import { MapData } from "./mapData";
+import { lanesOf, MapData } from "./mapData";
 import { moveInDirection, moveTowards, stopMoving } from "./movement";
 import { navGrid } from "./navGrid";
 import { buyItem, grantGold, grantXp, sellItem } from "./progression";
@@ -31,7 +32,6 @@ import {
   Champion,
   enemyOf,
   GameState,
-  LANES,
   Minion,
   PlayerInput,
   SimEvent,
@@ -78,7 +78,8 @@ export function updateChampion(
 
   const inFountain =
     distance(champ.pos, state.fountains[champ.team]) <= FOUNTAIN_RADIUS;
-  const fountainRegen = inFountain ? FOUNTAIN_REGEN : 0;
+  const fountainRegen =
+    inFountain && state.rules.fountainHeals ? FOUNTAIN_REGEN : 0;
   champ.hp = Math.min(
     champ.maxHp,
     champ.hp + (champ.hpRegen + champ.maxHp * fountainRegen) / TICK_RATE
@@ -120,7 +121,11 @@ export function updateChampion(
         levelAbility(champ, command.slot);
         break;
       case "recall":
-        if (champ.dash == null && champ.recallLeft == null) {
+        if (
+          state.rules.recall &&
+          champ.dash == null &&
+          champ.recallLeft == null
+        ) {
           champ.recallLeft = RECALL_TIME;
           champ.order = { type: "idle" };
           stopMoving(champ);
@@ -251,7 +256,7 @@ export function updateMinion(
   }
 
   // walk the lane
-  const waypoints = state.lanePaths[minion.team][minion.lane];
+  const waypoints = state.lanePaths[minion.team][minion.lane] ?? [];
   while (
     minion.waypointIndex < waypoints.length &&
     distance(minion.pos, waypoints[minion.waypointIndex]) <= WAYPOINT_REACHED
@@ -370,13 +375,37 @@ export function updateZones(state: GameState, events: SimEvent[]) {
   });
 }
 
+export function updateRelics(state: GameState, events: SimEvent[]) {
+  for (const relic of state.relics) {
+    if (state.tick < relic.readyTick) {
+      continue;
+    }
+    const taker = state.units.find(
+      (u): u is Champion =>
+        u.kind === "champion" &&
+        !u.dead &&
+        (u.hp < u.maxHp || u.mana < u.maxMana) &&
+        distance(u.pos, relic.pos) <= u.radius + RELIC.radius
+    );
+    if (taker) {
+      taker.hp = Math.min(taker.maxHp, taker.hp + taker.maxHp * RELIC.heal);
+      taker.mana = Math.min(
+        taker.maxMana,
+        taker.mana + taker.maxMana * RELIC.heal
+      );
+      relic.readyTick = state.tick + RELIC.respawn;
+      events.push({ type: "relic", unitId: taker.id, pos: { ...relic.pos } });
+    }
+  }
+}
+
 export function passiveIncome(state: GameState) {
   if (state.tick < WAVES.firstAt) {
     return;
   }
   for (const unit of state.units) {
     if (unit.kind === "champion") {
-      unit.gold += ECONOMY.goldPerSecond / TICK_RATE;
+      unit.gold += state.rules.goldPerSecond / TICK_RATE;
     }
   }
 }
@@ -442,12 +471,12 @@ export function spawnWaves(state: GameState, map: MapData) {
   if (state.tick < state.nextWaveTick) {
     return;
   }
-  state.nextWaveTick += WAVES.interval;
+  state.nextWaveTick += state.rules.waveInterval;
   const grid = navGrid(state, map);
   for (const team of TEAMS) {
     const nexus = nexusPos(map, team);
-    for (const lane of LANES) {
-      const first = state.lanePaths[team][lane][0];
+    for (const lane of lanesOf(map)) {
+      const first = state.lanePaths[team][lane]![0];
       const dir = normalize(sub(first, nexus));
       WAVES.composition.forEach((minionType, i) => {
         // a column heading out of the nexus towards the lane

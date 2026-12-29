@@ -1,6 +1,6 @@
-import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
-import { Match, PLAYERS, teamOf } from "./match";
+import { CURRENT_MAP } from "./maps";
+import { Match, teamOf } from "./match";
 import { abilityDef } from "./sim/abilities";
 import { attackTarget, quickCastAim } from "./sim/autoTarget";
 import { createGame } from "./sim/game";
@@ -31,6 +31,7 @@ import {
   ExplosionActor,
   FloatingText,
   ProjectileActor,
+  RelicActor,
   Relation,
   StructureActor,
   UnitActor,
@@ -41,16 +42,7 @@ import { drawSimDebug } from "./view/debugDraw";
 import { computeHud, hudEqual, HudState } from "./view/hud";
 import { Minimap, renderMapImage } from "./view/minimap";
 import { CHAMPION_SPRITES, MINION_SPRITES } from "./view/sprites";
-import { SIM_OBJECT_CLASSES, tiledMapData } from "./view/tiledMapData";
-
-export const riftTilemapResource = new TiledResource("./assets/rift/rift.tmx", {
-  useTilemapCameraStrategy: true,
-  // the simulation owns these; returning nothing keeps the plugin from
-  // drawing them
-  entityClassNameFactories: Object.fromEntries(
-    SIM_OBJECT_CLASSES.map((name) => [name, () => undefined])
-  ),
-});
+import { tiledMapData } from "./view/tiledMapData";
 
 // when catching up on more ticks than this at once, only show the effects of
 // the last ones
@@ -76,6 +68,7 @@ const REPEAT_ATTACK_MS = 400;
 const TAP_SLACK = 8;
 
 const GOLD_TEXT = ex.Color.fromHex("#ffd84a");
+const HEAL_TEXT = ex.Color.fromHex("#7dea7d");
 const LEVEL_TEXT = ex.Color.fromHex("#9ee7ff");
 
 // Runs the simulation on a fixed tick and renders its state.
@@ -106,6 +99,7 @@ export class MainLevel extends ex.Scene {
   >();
   private readonly projectileActors = new Map<EntityId, ProjectileActor>();
   private readonly zoneActors = new Map<EntityId, ZoneActor>();
+  private relicActors: RelicActor[] = [];
   private hud: HudState | null = null;
   private readonly hudListeners = new Set<() => void>();
   private mapBounds: ex.BoundingBox | null = null;
@@ -113,25 +107,20 @@ export class MainLevel extends ex.Scene {
   private minimapCanvas: HTMLCanvasElement | null = null;
 
   override onInitialize(game: ex.Engine): void {
+    const { tiled, rules } = CURRENT_MAP;
     // read before adding to the scene, which drops the sim's objects
-    this.map = tiledMapData(riftTilemapResource);
-    riftTilemapResource.addToScene(this);
-    const mapWidth =
-      riftTilemapResource.map.width * riftTilemapResource.map.tilewidth;
-    const mapHeight =
-      riftTilemapResource.map.height * riftTilemapResource.map.tileheight;
-    const firstLayer = riftTilemapResource.getTileLayers()[0];
+    this.map = tiledMapData(tiled, rules);
+    tiled.addToScene(this);
+    const mapWidth = tiled.map.width * tiled.map.tilewidth;
+    const mapHeight = tiled.map.height * tiled.map.tileheight;
+    const firstLayer = tiled.getTileLayers()[0];
     this.mapBounds = ex.BoundingBox.fromDimension(
       mapWidth,
       mapHeight,
       ex.Vector.Zero,
       firstLayer?.tilemap.pos ?? ex.Vector.Zero
     );
-    this.minimap = new Minimap(
-      renderMapImage(riftTilemapResource),
-      mapWidth,
-      mapHeight
-    );
+    this.minimap = new Minimap(renderMapImage(tiled), mapWidth, mapHeight);
     if (this.match) {
       this.newGame(this.match);
     }
@@ -225,6 +214,7 @@ export class MainLevel extends ex.Scene {
       ...this.unitActors.values(),
       ...this.projectileActors.values(),
       ...this.zoneActors.values(),
+      ...this.relicActors,
     ]) {
       actor.kill();
     }
@@ -236,7 +226,9 @@ export class MainLevel extends ex.Scene {
     this.shopOpen = false;
 
     this.match = match;
-    this.state = createGame(this.map, PLAYERS);
+    this.state = createGame(this.map, match.players);
+    this.relicActors = this.state.relics.map((relic) => new RelicActor(relic));
+    this.relicActors.forEach((actor) => this.add(actor));
     this.syncView(this.state, [], 0);
     this.lockCamera();
     this.updateHud();
@@ -451,6 +443,11 @@ export class MainLevel extends ex.Scene {
 
   // The minimap. Points on it are fractions of its width and height.
 
+  // width over height
+  get minimapAspect(): number {
+    return this.minimap?.aspect ?? 1;
+  }
+
   attachMinimap(canvas: HTMLCanvasElement | null) {
     this.minimapCanvas = canvas;
   }
@@ -579,6 +576,8 @@ export class MainLevel extends ex.Scene {
       (actor, zone) => actor.sync(zone, state.tick)
     );
 
+    this.relicActors.forEach((actor) => actor.sync(state.tick));
+
     const own = championOf(state, this.playerId);
     for (const event of events) {
       switch (event.type) {
@@ -603,6 +602,9 @@ export class MainLevel extends ex.Scene {
               new FloatingText(event.pos, `+${event.amount}`, GOLD_TEXT)
             );
           }
+          break;
+        case "relic":
+          this.add(new FloatingText(event.pos, "Healed!", HEAL_TEXT));
           break;
         case "levelUp": {
           const unit = getUnit(state, event.unitId);

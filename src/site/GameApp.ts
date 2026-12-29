@@ -1,7 +1,7 @@
 import * as ex from "excalibur";
 import { loader } from "./excalibur";
 import { MainLevel } from "./MainLevel";
-import { BotMatch } from "./match";
+import { BotMatch, NO_SELECTION, Selection, setup } from "./match";
 import {
   isHosting,
   randomId,
@@ -10,12 +10,14 @@ import {
   roomHash,
   tabToken,
 } from "./net/invite";
-import { Session, SessionState } from "./net/session";
+import { INITIAL_SESSION, Session, SessionState } from "./net/session";
 import { trysteroTransport } from "./net/transport";
+import { CHAMPION_NAMES } from "./sim/constants";
+import { ChampionName } from "./sim/types";
 
 export type AppState =
   | { mode: "menu" }
-  | { mode: "bot" }
+  | { mode: "bot"; own: Selection; playing: boolean }
   | {
       mode: "online";
       role: "host" | "guest";
@@ -29,11 +31,17 @@ const BUILD = new URL(import.meta.url).pathname.split("/").pop() ?? "";
 
 const TITLE = "MOBA";
 
+function randomChampion(except: ChampionName | null = null): ChampionName {
+  const options = CHAMPION_NAMES.filter((name) => name !== except);
+  return options[Math.floor(Math.random() * options.length)];
+}
+
 // What's going on outside of the game itself: the menu, and starting solo and
 // online games. Lives outside of React, which only shows it.
 export class GameApp {
   readonly level = new MainLevel();
   private state: AppState = { mode: "menu" };
+  private session: Session | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor() {
@@ -60,10 +68,53 @@ export class GameApp {
   }
 
   playBot() {
-    this.setState({ mode: "bot" });
-    const start = () => this.level.startMatch(new BotMatch(start));
-    start();
+    this.setState({ mode: "bot", own: NO_SELECTION, playing: false });
+    // load while they choose
     void this.startEngine();
+  }
+
+  // Champion select.
+
+  pick(champion: ChampionName) {
+    this.select({ champion });
+  }
+
+  // a different one each time, so it's clear that something happened
+  pickRandom() {
+    const own =
+      this.state.mode === "bot"
+        ? this.state.own
+        : this.state.mode === "online"
+          ? this.state.session.own
+          : NO_SELECTION;
+    this.select({ champion: randomChampion(own.champion) });
+  }
+
+  setReady(ready: boolean) {
+    this.select({ ready });
+  }
+
+  private select(change: Partial<Selection>) {
+    this.session?.select(change);
+    if (this.state.mode !== "bot" || this.state.playing) {
+      return;
+    }
+    const own = { ...this.state.own, ...change };
+    if (!own.ready || own.champion == null) {
+      this.setState({ mode: "bot", own, playing: false });
+      return;
+    }
+    // the bot is always ready
+    this.setState({ mode: "bot", own, playing: true });
+    this.level.startMatch(
+      new BotMatch(setup([own.champion, randomChampion(own.champion)]), () =>
+        this.setState({
+          mode: "bot",
+          own: { ...own, ready: false },
+          playing: false,
+        })
+      )
+    );
   }
 
   hostOnline() {
@@ -82,15 +133,23 @@ export class GameApp {
   private async online(roomId: string, role: "host" | "guest") {
     const onChange = (session: SessionState) => {
       this.setState({ mode: "online", role, inviteUrl: location.href, session });
-      // so the host notices from another tab
-      document.title =
-        session.status === "ready" ? "● Your friend is here!" : TITLE;
+      updateTitle();
     };
-    onChange({ status: "waiting", desync: false, error: null });
+    // so the host notices from another tab
+    const updateTitle = () => {
+      const waitingForUs =
+        this.state.mode === "online" && this.state.session.status === "select";
+      document.title =
+        waitingForUs && document.visibilityState === "hidden"
+          ? "● Your friend is here!"
+          : TITLE;
+    };
+    document.addEventListener("visibilitychange", updateTitle);
+    onChange(INITIAL_SESSION);
 
     const engine = this.startEngine();
     if (role === "guest") {
-      // the host starts as soon as the guest connects, so load first
+      // Load first: after a refresh, the game goes on once we connect.
       await engine;
     }
 
@@ -101,14 +160,11 @@ export class GameApp {
       connect: (handlers) => trysteroTransport(roomId, handlers),
       onMatch: (match) => this.level.startMatch(match),
       onChange,
-      isVisible: () => document.visibilityState === "visible",
     });
+    this.session = session;
     window.addEventListener("pagehide", () => session.leave());
 
     if (role === "host") {
-      document.addEventListener("visibilitychange", () =>
-        session.startIfReady()
-      );
       const ticker = new Worker(
         new URL("./net/ticker.worker.ts", import.meta.url),
         { type: "module" }

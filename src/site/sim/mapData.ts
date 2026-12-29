@@ -1,4 +1,5 @@
-import { Lane, Team, TurretTier } from "./types";
+import type { Rules } from "./rules";
+import { Lane, LANES, Team, TurretTier } from "./types";
 import { Vec } from "./vec";
 
 export interface StructurePlacement {
@@ -20,4 +21,11 @@ export interface MapData {
   solid: boolean[];
   structures: StructurePlacement[];
   fountains: Record<Team, Vec>;
+  relics: Vec[];
+  rules: Rules;
+}
+
+// the lanes that have turrets on this map
+export function lanesOf(map: MapData): Lane[] {
+  return LANES.filter((lane) => map.structures.some((s) => s.lane === lane));
 }

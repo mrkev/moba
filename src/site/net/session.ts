@@ -1,4 +1,11 @@
-import { Match, TickInputs } from "../match";
+import {
+  Match,
+  NO_SELECTION,
+  Selection,
+  setup,
+  TickInputs,
+} from "../match";
+import { PlayerSetup } from "../sim/game";
 import { Command, GameState, PlayerId } from "../sim/types";
 import { isZero, Vec } from "../sim/vec";
 import {
@@ -26,8 +33,8 @@ const MAX_TURNS_AT_ONCE = 20;
 export type SessionStatus =
   // looking for the other player
   | "waiting"
-  // the guest is here, but the host is in another tab
-  | "ready"
+  // both here, choosing champions
+  | "select"
   | "playing"
   | "opponent-left"
   | "full"
@@ -35,10 +42,20 @@ export type SessionStatus =
 
 export interface SessionState {
   status: SessionStatus;
+  own: Selection;
+  opponent: Selection;
   desync: boolean;
   // problems reaching the other player, until someone connects
   error: "connect-failed" | "signaling-failed" | null;
 }
+
+export const INITIAL_SESSION: SessionState = {
+  status: "waiting",
+  own: NO_SELECTION,
+  opponent: NO_SELECTION,
+  desync: false,
+  error: null,
+};
 
 interface SessionOptions {
   role: "host" | "guest";
@@ -48,8 +65,6 @@ interface SessionOptions {
   connect: (handlers: TransportHandlers) => Transport;
   onMatch: (match: Match) => void;
   onChange: (state: SessionState) => void;
-  // whether the host is looking at the game; it doesn't start before that
-  isVisible: () => boolean;
 }
 
 // An online game as seen by the scene.
@@ -63,6 +78,7 @@ class OnlineMatch implements Match {
   constructor(
     readonly id: string,
     readonly playerId: PlayerId,
+    readonly players: PlayerSetup[],
     private readonly events: {
       onInput(move: Vec, commands: Command[]): void;
       onChecksum(tick: number, hash: number): void;
@@ -109,11 +125,7 @@ class OnlineMatch implements Match {
 // Connects two players and keeps their games in lockstep.
 export class Session {
   private readonly transport: Transport;
-  private state: SessionState = {
-    status: "waiting",
-    desync: false,
-    error: null,
-  };
+  private state = INITIAL_SESSION;
   private match: OnlineMatch | null = null;
 
   // the other player: the guest for the host, the host for the guest
@@ -168,20 +180,31 @@ export class Session {
     }
   }
 
-  // Host: starts the game if everyone's ready. Called again when the page
-  // becomes visible.
-  startIfReady() {
-    if (
-      this.options.role !== "host" ||
-      this.peer == null ||
-      this.match != null
-    ) {
+  // Champion select: changes the champion or whether we're ready.
+  select(change: Partial<Selection>) {
+    if (this.state.status !== "select" || this.peer == null) {
       return;
     }
-    if (this.options.isVisible()) {
-      this.startMatch();
-    } else {
-      this.setState({ status: "ready" });
+    const own = { ...this.state.own, ...change };
+    own.ready &&= own.champion != null;
+    this.setState({ own });
+    this.transport.send(this.peer, { type: "select", selection: own });
+    this.startIfReady();
+  }
+
+  // Only the host starts games. The guest hears about it.
+  private startIfReady() {
+    const { own, opponent } = this.state;
+    if (
+      this.options.role === "host" &&
+      this.peer != null &&
+      this.match == null &&
+      own.ready &&
+      opponent.ready &&
+      own.champion &&
+      opponent.champion
+    ) {
+      this.startMatch(setup([own.champion, opponent.champion]));
     }
   }
 
@@ -206,7 +229,10 @@ export class Session {
       // don't keep walking while they're gone
       this.log.addInput(GUEST_PLAYER, { x: 0, y: 0 }, []);
     }
-    this.setState({ status: this.match ? "opponent-left" : "waiting" });
+    this.setState({
+      status: this.match ? "opponent-left" : "waiting",
+      own: { ...this.state.own, ready: false },
+    });
   }
 
   private onMessage(peer: PeerId, message: Message) {
@@ -225,6 +251,13 @@ export class Session {
       return;
     }
     const { match } = this;
+    if (message.type === "select") {
+      if (peer === this.peer && match == null) {
+        this.setState({ opponent: message.selection });
+        this.startIfReady();
+      }
+      return;
+    }
     if (
       peer !== this.peer ||
       match == null ||
@@ -243,7 +276,7 @@ export class Session {
         break;
       case "rematch":
         if (match.over) {
-          this.startMatch();
+          this.startSelect();
         }
         break;
     }
@@ -266,6 +299,8 @@ export class Session {
     this.guestToken = hello.token;
     this.setState({ error: null });
     if (this.match == null) {
+      this.setState({ opponent: hello.selection });
+      this.startSelect();
       this.startIfReady();
       return;
     }
@@ -281,26 +316,53 @@ export class Session {
     this.setState({ status: "playing" });
   }
 
-  private startMatch() {
+  // Host: (back) to champion select.
+  private startSelect() {
+    this.match = null;
+    if (this.peer == null) {
+      this.setState({ status: "waiting", desync: false });
+      return;
+    }
+    this.setState({ status: "select", desync: false });
+    this.transport.send(this.peer, {
+      type: "select",
+      selection: this.state.own,
+    });
+  }
+
+  private startMatch(players: PlayerSetup[]) {
     this.log = new TurnLog();
     this.hostHashes.clear();
     this.guestHashes.clear();
     this.lastTurnAt = null;
     const { log } = this;
-    const match = new OnlineMatch(crypto.randomUUID(), HOST_PLAYER, {
+    const match = new OnlineMatch(crypto.randomUUID(), HOST_PLAYER, players, {
       onInput: (move, commands) => log.addInput(HOST_PLAYER, move, commands),
       onChecksum: (tick, hash) => {
         this.hostHashes.set(tick, hash);
         this.compareHashes(tick);
       },
-      onRestart: () => this.startMatch(),
+      onRestart: () => this.startSelect(),
     });
     this.match = match;
     if (this.peer != null) {
       this.sendStart(0);
-      this.setState({ status: "playing", desync: false });
+      this.setState({
+        status: "playing",
+        desync: false,
+        ...this.unready(players),
+      });
     }
     this.options.onMatch(match);
+  }
+
+  // What we'll come back to after the game: the same champions, not ready.
+  private unready(players: PlayerSetup[]) {
+    const host = { champion: players[HOST_PLAYER].champion, ready: false };
+    const guest = { champion: players[GUEST_PLAYER].champion, ready: false };
+    return this.options.role === "host"
+      ? { own: host, opponent: guest }
+      : { own: guest, opponent: host };
   }
 
   private sendStart(from: number) {
@@ -311,6 +373,7 @@ export class Session {
       type: "start",
       match: this.match.id,
       playerId: GUEST_PLAYER,
+      players: this.match.players,
       turns: this.log.since(from),
       until: this.log.nextIndex,
     });
@@ -346,6 +409,7 @@ export class Session {
       token: this.options.token,
       match: this.match?.id ?? null,
       nextTurn: this.match?.queue.nextIndex ?? 0,
+      selection: this.state.own,
     });
   }
 
@@ -354,6 +418,17 @@ export class Session {
       case "reject":
         this.setState({
           status: message.reason === "full" ? "full" : "build-mismatch",
+        });
+        break;
+      case "select":
+        this.peer = peer;
+        this.match = null;
+        this.resyncing = false;
+        this.setState({
+          status: "select",
+          opponent: message.selection,
+          desync: false,
+          error: null,
         });
         break;
       case "start":
@@ -391,7 +466,7 @@ export class Session {
           this.transport.send(this.peer, message);
         }
       };
-      const match = new OnlineMatch(id, start.playerId, {
+      const match = new OnlineMatch(id, start.playerId, start.players, {
         onInput: (move, commands) =>
           toHost({ type: "input", match: id, move, commands }),
         onChecksum: (tick, hash) =>
@@ -400,7 +475,7 @@ export class Session {
       });
       match.queue.fill(start.turns, start.until);
       this.match = match;
-      this.setState({ desync: false });
+      this.setState({ desync: false, ...this.unready(start.players) });
       this.options.onMatch(match);
     }
     this.setState({ status: "playing", error: null });

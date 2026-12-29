@@ -1,5 +1,6 @@
 import { createGame } from "./game";
 import { MapData, StructurePlacement } from "./mapData";
+import { RIFT_RULES, ABYSS_RULES } from "./rules";
 import { step } from "./step";
 import {
   Champion,
@@ -50,6 +51,8 @@ export function testMap(solidTiles: [number, number][] = []): MapData {
     tileSize: 16,
     solid,
     fountains: { blue: { x: 48, y: 984 }, red: { x: 976, y: 40 } },
+    relics: [],
+    rules: RIFT_RULES,
     structures: [
       turret("red", "outer", "top", 304, 80),
       turret("red", "outer", "mid", 608, 432),
@@ -76,6 +79,60 @@ export function testMap(solidTiles: [number, number][] = []): MapData {
       turret("blue", "nexus", null, 144, 912),
       nexus("blue", 96, 928),
     ],
+  };
+}
+
+// One lane, left to right, with walls along it.
+export function singleLaneMap(): MapData {
+  const width = 80;
+  const height = 32;
+  const turret = (
+    team: Team,
+    tier: TurretTier,
+    lane: Lane | null,
+    x: number,
+    y = 256
+  ): StructurePlacement => ({
+    team,
+    structure: "turret",
+    tier,
+    lane,
+    pos: { x, y },
+  });
+  return {
+    width,
+    height,
+    tileSize: 16,
+    solid: Array.from({ length: width * height }, (_, i) => {
+      const y = Math.floor(i / width);
+      return y < 9 || y > 22;
+    }),
+    fountains: { blue: { x: 72, y: 256 }, red: { x: 1208, y: 256 } },
+    structures: [
+      turret("blue", "outer", "mid", 448),
+      turret("blue", "base", "mid", 304),
+      turret("blue", "nexus", null, 200, 212),
+      turret("blue", "nexus", null, 200, 300),
+      turret("red", "outer", "mid", 832),
+      turret("red", "base", "mid", 976),
+      turret("red", "nexus", null, 1080, 212),
+      turret("red", "nexus", null, 1080, 300),
+      ...([
+        ["blue", 144],
+        ["red", 1136],
+      ] as const).map(([team, x]) => ({
+        team,
+        structure: "nexus" as const,
+        tier: null,
+        lane: null,
+        pos: { x, y: 256 },
+      })),
+    ],
+    relics: [
+      { x: 560, y: 176 },
+      { x: 720, y: 336 },
+    ],
+    rules: ABYSS_RULES,
   };
 }
 

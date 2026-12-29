@@ -1,10 +1,9 @@
-import { NEXUS, TURRET, WAVES } from "./constants";
-import { MapData, StructurePlacement } from "./mapData";
+import { NEXUS, RELIC, TURRET, WAVES } from "./constants";
+import { lanesOf, MapData, StructurePlacement } from "./mapData";
 import {
   ChampionName,
   GameState,
   Lane,
-  LANES,
   PlayerId,
   Structure,
   Team,
@@ -42,7 +41,11 @@ function findStructure(
 // at the enemy nexus
 function lanePath(map: MapData, team: Team, lane: Lane): Vec[] {
   const enemy = enemyOf(team);
-  const tiers: TurretTier[] = ["base", "inner", "outer"];
+  const allTiers: TurretTier[] = ["base", "inner", "outer"];
+  // small maps don't have them all
+  const tiers = allTiers.filter((tier) =>
+    map.structures.some((s) => s.tier === tier && s.lane === lane)
+  );
   return [
     ...tiers.map((tier) => findStructure(map, team, tier, lane).pos),
     ...tiers
@@ -60,18 +63,23 @@ export function nexusPos(map: MapData, team: Team): Vec {
 export function createGame(map: MapData, players: PlayerSetup[]): GameState {
   const lanePaths = {} as GameState["lanePaths"];
   for (const team of TEAMS) {
-    lanePaths[team] = {} as Record<Lane, Vec[]>;
-    for (const lane of LANES) {
+    lanePaths[team] = {};
+    for (const lane of lanesOf(map)) {
       lanePaths[team][lane] = lanePath(map, team, lane);
     }
   }
 
   const state: GameState = {
+    rules: map.rules,
     tick: 0,
     nextId: 1,
     units: [],
     projectiles: [],
     zones: [],
+    relics: map.relics.map((pos) => ({
+      pos: { ...pos },
+      readyTick: RELIC.firstAt,
+    })),
     nextWaveTick: WAVES.firstAt,
     lanePaths,
     fountains: {
@@ -83,6 +91,7 @@ export function createGame(map: MapData, players: PlayerSetup[]): GameState {
 
   for (const placement of map.structures) {
     const stats = placement.structure === "nexus" ? NEXUS : TURRET;
+    const maxHp = stats.maxHp * map.rules.structureHealth;
     const structure: Structure = {
       kind: "structure",
       id: state.nextId++,
@@ -92,8 +101,8 @@ export function createGame(map: MapData, players: PlayerSetup[]): GameState {
       team: placement.team,
       pos: { ...placement.pos },
       radius: stats.radius,
-      hp: stats.maxHp,
-      maxHp: stats.maxHp,
+      hp: maxHp,
+      maxHp,
       armor: stats.armor,
       attack: placement.structure === "turret" ? { ...TURRET.attack } : null,
       attackCooldown: 0,

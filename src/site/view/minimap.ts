@@ -61,6 +61,11 @@ export class Minimap {
     private readonly worldHeight: number
   ) {}
 
+  // width over height
+  get aspect(): number {
+    return this.worldWidth / this.worldHeight;
+  }
+
   // world position for a point on the minimap, given as fractions of its size
   toWorld(fx: number, fy: number): { x: number; y: number } {
     return { x: fx * this.worldWidth, y: fy * this.worldHeight };
@@ -92,6 +97,13 @@ export class Minimap {
       ctx.beginPath();
       ctx.arc(px(zone.pos.x), py(zone.pos.y), zone.radius * sx, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    for (const relic of state.relics) {
+      if (state.tick >= relic.readyTick) {
+        ctx.fillStyle = "#5ad65a";
+        ctx.fillRect(px(relic.pos.x) - 2, py(relic.pos.y) - 2, 4, 4);
+      }
     }
 
     for (const unit of state.units) {

@@ -46,7 +46,7 @@ export function updateStats(state: GameState, unit: Mobile) {
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.mana = Math.min(unit.mana, unit.maxMana);
     unit.armor = stat("armor") + items.armor;
-    unit.abilityPower = items.abilityPower;
+    unit.abilityPower = stat("abilityPower") + items.abilityPower;
     unit.hpRegen = stat("hpRegen");
     unit.manaRegen = stat("manaRegen");
     unit.baseMoveSpeed = def.moveSpeed + items.moveSpeed;

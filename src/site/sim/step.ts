@@ -8,6 +8,7 @@ import {
   updateChampion,
   updateMinion,
   updateProjectiles,
+  updateRelics,
   updateStructure,
   updateZones,
 } from "./systems";
@@ -73,6 +74,7 @@ export function step(
   separateUnits(state, map);
   updateProjectiles(state);
   updateZones(state, events);
+  updateRelics(state, events);
   resolveDeaths(state, events);
   state.tick++;
   return events;

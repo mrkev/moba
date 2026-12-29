@@ -144,9 +144,16 @@ const STONE_AGE_KIT: Record<AbilitySlot, AbilityDef> = {
   },
 };
 
+// everyone shares these for now
 export const KITS: Record<ChampionName, Record<AbilitySlot, AbilityDef>> = {
   cavegirl2: STONE_AGE_KIT,
   caveman2: STONE_AGE_KIT,
+  hunter: STONE_AGE_KIT,
+  knight: STONE_AGE_KIT,
+  samurai: STONE_AGE_KIT,
+  ninja: STONE_AGE_KIT,
+  sorcerer: STONE_AGE_KIT,
+  monk: STONE_AGE_KIT,
 };
 
 export function abilityDef(champ: Champion, slot: AbilitySlot): AbilityDef {

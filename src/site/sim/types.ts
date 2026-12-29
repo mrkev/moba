@@ -1,9 +1,18 @@
+import type { Rules } from "./rules";
 import { Vec } from "./vec";
 
 export type Team = "blue" | "red";
 export type Lane = "top" | "mid" | "bot";
 export type TurretTier = "outer" | "inner" | "base" | "nexus";
-export type ChampionName = "cavegirl2" | "caveman2";
+export type ChampionName =
+  | "cavegirl2"
+  | "caveman2"
+  | "hunter"
+  | "knight"
+  | "samurai"
+  | "ninja"
+  | "sorcerer"
+  | "monk";
 export type MinionType = "melee" | "caster";
 export type AbilitySlot = "q" | "w" | "e" | "r";
 export type ItemId =
@@ -173,15 +182,23 @@ export interface Zone {
   detonateTick: number;
 }
 
+// heals the first champion to walk over it, then comes back after a while
+export interface Relic {
+  pos: Vec;
+  readyTick: number;
+}
+
 export interface GameState {
+  rules: Rules;
   tick: number;
   nextId: EntityId;
   units: Unit[];
   projectiles: Projectile[];
   zones: Zone[];
+  relics: Relic[];
   nextWaveTick: number;
   // waypoints minions of a team walk through, per lane
-  lanePaths: Record<Team, Record<Lane, Vec[]>>;
+  lanePaths: Record<Team, Partial<Record<Lane, Vec[]>>>;
   fountains: Record<Team, Vec>;
   winner: Team | null;
 }
@@ -212,5 +229,6 @@ export type SimEvent =
   | { type: "gold"; unitId: EntityId; amount: number; pos: Vec }
   | { type: "levelUp"; unitId: EntityId; level: number }
   | { type: "explosion"; pos: Vec; radius: number; team: Team }
+  | { type: "relic"; unitId: EntityId; pos: Vec }
   | { type: "recalled"; unitId: EntityId }
   | { type: "victory"; team: Team };

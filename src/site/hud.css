@@ -329,8 +329,9 @@
   position: fixed;
   bottom: 8px;
   right: 8px;
-  width: 176px;
-  height: 176px;
+  --size: 176px;
+  width: calc(var(--size) * var(--stretch));
+  height: calc(var(--size) / var(--stretch));
   padding: 0;
   cursor: crosshair;
   touch-action: none;

@@ -33,8 +33,9 @@
   margin: -48px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.35);
-  background: rgba(0, 0, 0, 0.2);
-  opacity: 0.5;
+  /* dark enough to show on snow */
+  background: rgba(16, 24, 36, 0.45);
+  opacity: 0.7;
   pointer-events: none;
 }
 
@@ -66,8 +67,7 @@
 
 .touch-top .hud-minimap {
   position: static;
-  width: 112px;
-  height: 112px;
+  --size: 90px;
   flex: none;
 }
 
@@ -177,7 +177,7 @@
 }
 
 .touch-ability.unlearned {
-  opacity: 0.45;
+  opacity: 0.65;
 }
 
 .touch-ability.no-mana {

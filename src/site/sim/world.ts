@@ -1,4 +1,4 @@
-import { CHAMPIONS, ECONOMY, MINIONS } from "./constants";
+import { CHAMPIONS, MINIONS } from "./constants";
 import { updateStats } from "./progression";
 import {
   Champion,
@@ -65,10 +65,15 @@ export function isVulnerable(state: GameState, s: Structure): boolean {
       return standing((o) => o.lane === s.lane && o.tier === "outer")
         .length === 0;
     case "base":
-      return standing((o) => o.lane === s.lane && o.tier === "inner")
-        .length === 0;
+      return standing(
+        (o) =>
+          o.lane === s.lane && (o.tier === "outer" || o.tier === "inner")
+      ).length === 0;
     case "nexus":
-      return standing((o) => o.tier === "base").length < 3;
+      return (
+        standing((o) => o.tier === "base").length <
+        Object.keys(state.lanePaths[s.team]).length
+      );
   }
 }
 
@@ -148,11 +153,11 @@ export function spawnChampion(
     pathGoal: null,
     repathIn: 0,
     order: { type: "idle" },
-    level: 1,
+    level: state.rules.startLevel,
     xp: 0,
-    abilityPoints: 1,
+    abilityPoints: state.rules.startLevel,
     abilities: { q: ability(), w: ability(), e: ability(), r: ability() },
-    gold: ECONOMY.startingGold,
+    gold: state.rules.startGold,
     items: new Array(INVENTORY_SIZE).fill(null),
     dash: null,
     recallLeft: null,

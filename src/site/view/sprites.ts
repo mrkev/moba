@@ -43,16 +43,30 @@ export class CharacterSprites {
   }
 }
 
-export const CHAMPION_SPRITES: Record<ChampionName, CharacterSprites> = {
-  cavegirl2: new CharacterSprites("Cavegirl2"),
-  caveman2: new CharacterSprites("Caveman2"),
+// folders in Actor/Characters
+const CHAMPION_ART: Record<ChampionName, string> = {
+  cavegirl2: "Cavegirl2",
+  caveman2: "Caveman2",
+  hunter: "Hunter",
+  knight: "Knight",
+  samurai: "Samurai",
+  ninja: "NinjaDark",
+  sorcerer: "SorcererOrange",
+  monk: "Monk",
 };
 
+function perChampion<T>(create: (art: string) => T): Record<ChampionName, T> {
+  return Object.fromEntries(
+    Object.entries(CHAMPION_ART).map(([name, art]) => [name, create(art)])
+  ) as Record<ChampionName, T>;
+}
+
+export const CHAMPION_SPRITES = perChampion((art) => new CharacterSprites(art));
+
 // portraits for the HUD
-export const CHAMPION_FACESETS: Record<ChampionName, string> = {
-  cavegirl2: "assets/rift/Actor/Characters/Cavegirl2/Faceset.png",
-  caveman2: "assets/rift/Actor/Characters/Caveman2/Faceset.png",
-};
+export const CHAMPION_FACESETS = perChampion(
+  (art) => `assets/rift/Actor/Characters/${art}/Faceset.png`
+);
 
 export const MINION_SPRITES: Record<
   Team,
@@ -97,7 +111,14 @@ export function structureSprite(
   return towersSheet.getSprite(col, row);
 }
 
+const relicImage = new ex.ImageSource("assets/rift/Items/Potion/Medipack.png");
+
+export function relicSprite(): ex.Sprite {
+  return relicImage.toSprite();
+}
+
 export const images: ex.ImageSource[] = [
+  relicImage,
   towersImage,
   ...Object.values(CHAMPION_SPRITES).map((s) => s.image),
   ...Object.values(MINION_SPRITES).flatMap((byType) =>

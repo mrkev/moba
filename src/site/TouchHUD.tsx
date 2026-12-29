@@ -353,11 +353,13 @@ export function TouchHUD({
             <button onClick={() => level.toggleShop()}>
               <i className="ri-copper-coin-fill hud-gold"></i> {hud.gold}
             </button>
-            <button onClick={() => level.recall()} disabled={hud.dead}>
-              {hud.recallProgress == null
-                ? "Recall"
-                : `${Math.round(hud.recallProgress * 100)}%`}
-            </button>
+            {hud.canRecall && (
+              <button onClick={() => level.recall()} disabled={hud.dead}>
+                {hud.recallProgress == null
+                  ? "Recall"
+                  : `${Math.round(hud.recallProgress * 100)}%`}
+              </button>
+            )}
           </div>
         </div>
         <div className="hud-panel touch-score">

@@ -80,7 +80,7 @@ function attackSpot(champ: Champion, target: Unit): Vec {
 
 // the furthest-forward allied minion in the lane, or our furthest turret
 function laneFront(state: GameState, champ: Champion, lane: Lane): Vec {
-  const path = state.lanePaths[champ.team][lane];
+  const path = state.lanePaths[champ.team][lane]!;
   const enemyNexus = path[path.length - 1];
   let front: Vec | null = null;
   for (const unit of state.units) {
@@ -179,12 +179,32 @@ export function botInput(
   );
 
   // heal up before heading back out
-  if (atFountain && champ.hp < champ.maxHp * 0.9) {
+  if (state.rules.fountainHeals && atFountain && champ.hp < champ.maxHp * 0.9) {
     const stay = moveCommand(champ, champ.pos);
     if (stay) commands.push(stay);
     return input;
   }
-  if (champ.hp < champ.maxHp * 0.3) {
+  // nowhere to go to heal: get a relic if there is one, or stay out of reach
+  if (!state.rules.recall && champ.hp < champ.maxHp * 0.4) {
+    const relic = state.relics
+      .filter(
+        (r) => state.tick >= r.readyTick && !dangerous(state, champ, r.pos)
+      )
+      .sort(
+        (a, b) => distance(a.pos, champ.pos) - distance(b.pos, champ.pos)
+      )[0];
+    const refuge =
+      relic?.pos ??
+      (nearbyEnemyChampion && nearbyEnemyChampion.hp > champ.hp
+        ? fountain
+        : null);
+    if (refuge) {
+      const flee = moveCommand(champ, refuge);
+      if (flee) commands.push(flee);
+      return input;
+    }
+  }
+  if (state.rules.recall && champ.hp < champ.maxHp * 0.3) {
     if (nearbyEnemyChampion == null && !dangerous(state, champ, champ.pos)) {
       commands.push({ type: "recall" });
     } else {
@@ -227,7 +247,8 @@ export function botInput(
       u.kind === "champion" &&
       edgeDistance(champ, u) <= champ.attack!.range + 40 &&
       !dangerous(state, champ, attackSpot(champ, u)) &&
-      (enemyMinionsNear(attackSpot(champ, u)) <= 2 || u.hp < u.maxHp * 0.3)
+      (enemyMinionsNear(attackSpot(champ, u)) <=
+        (state.rules.recall ? 2 : 4) || u.hp < u.maxHp * 0.3)
   );
   if (enemyChampion) {
     const dist = distance(champ.pos, enemyChampion.pos);

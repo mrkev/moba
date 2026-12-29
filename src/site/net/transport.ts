@@ -1,4 +1,6 @@
 import { joinRoom } from "trystero";
+import { Selection } from "../match";
+import { PlayerSetup } from "../sim/game";
 import { Command, PlayerId } from "../sim/types";
 import { Vec } from "../sim/vec";
 import { Turn } from "./lockstep";
@@ -15,15 +17,20 @@ export type Message =
       // what it already has, when reconnecting
       match: string | null;
       nextTurn: number;
+      selection: Selection;
     }
   | { type: "input"; match: string; move: Vec; commands: Command[] }
   | { type: "checksum"; match: string; tick: number; hash: number }
   | { type: "rematch"; match: string }
+  // both ways, in champion select. From the host it also means that's where
+  // we are, e.g. after a game.
+  | { type: "select"; selection: Selection }
   // host to guest
   | {
       type: "start";
       match: string;
       playerId: PlayerId;
+      players: PlayerSetup[];
       // the game so far: turns with inputs, out of all those before `until`
       turns: Turn[];
       until: number;

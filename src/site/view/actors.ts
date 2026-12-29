@@ -1,12 +1,12 @@
 import * as ex from "excalibur";
 import { RECALL_TIME } from "../sim/constants";
-import { Mobile, Projectile, Structure, Team, Zone } from "../sim/types";
+import { Mobile, Projectile, Relic, Structure, Team, Zone } from "../sim/types";
 import {
   cloneDirectionalAnim,
   DirectionalAnim,
   dirOf,
 } from "./DirectionalAnim";
-import { CharacterSprites, structureSprite } from "./sprites";
+import { CharacterSprites, relicSprite, structureSprite } from "./sprites";
 
 export type Relation = "self" | "ally" | "enemy";
 
@@ -21,6 +21,8 @@ const SLOW = ex.Color.fromHex("#7fc8ff");
 const SLOW_FILL = ex.Color.fromRGB(127, 200, 255, 0.35);
 const RECALL = ex.Color.fromRGB(120, 160, 255, 0.8);
 const RECALL_FILL = ex.Color.fromRGB(120, 160, 255, 0.2);
+const RELIC_GLOW = ex.Color.fromHex("#5ad65a");
+const RELIC_FILL = ex.Color.fromRGB(90, 214, 90, 0.3);
 const INVULNERABLE = ex.Color.fromHex("#9a9a9a");
 
 // Draws a health bar centered above the actor, in its local space.
@@ -245,6 +247,26 @@ export class ZoneActor extends ex.Actor {
     this.graphics.use(
       new ex.Circle({ radius: 1, color: ex.Color.Transparent })
     );
+  }
+}
+
+// A medipack that heals whoever picks it up, bobbing over a glow.
+export class RelicActor extends ex.Actor {
+  constructor(private readonly relic: Relic) {
+    super({
+      pos: ex.vec(relic.pos.x, relic.pos.y),
+      collisionType: ex.CollisionType.PreventCollision,
+      z: 6,
+    });
+    this.graphics.use(relicSprite());
+    this.graphics.onPreDraw = (ctx) => {
+      ctx.drawCircle(ex.vec(0, 2), 9, RELIC_FILL, RELIC_GLOW, 1);
+    };
+  }
+
+  sync(tick: number) {
+    this.graphics.isVisible = tick >= this.relic.readyTick;
+    this.graphics.offset = ex.vec(0, Math.sin(tick / 15) * 1.5);
   }
 }
 

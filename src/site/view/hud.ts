@@ -67,6 +67,7 @@ export interface HudState {
   respawnIn: number;
   // 0 to 1 while recalling
   recallProgress: number | null;
+  canRecall: boolean;
   scores: ScoreHud[];
   // whole seconds
   gameTime: number;
@@ -143,6 +144,7 @@ export function computeHud(
       champ.recallLeft == null
         ? null
         : round1(1 - champ.recallLeft / RECALL_TIME),
+    canRecall: state.rules.recall,
     scores: state.units
       .filter((u): u is Champion => u.kind === "champion")
       .map(score),

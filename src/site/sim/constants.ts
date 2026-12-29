@@ -28,6 +28,7 @@ export interface ChampionStats {
   maxMana: number;
   armor: number;
   attackDamage: number;
+  abilityPower: number;
   // attacks per second
   attackSpeed: number;
   hpRegen: number; // per second
@@ -35,6 +36,8 @@ export interface ChampionStats {
 }
 
 export interface ChampionDef {
+  name: string;
+  description: string;
   radius: number;
   moveSpeed: number;
   attackRange: number;
@@ -44,7 +47,10 @@ export interface ChampionDef {
   perLevel: ChampionStats;
 }
 
-const CAVE_PERSON: ChampionDef = {
+// Most champions are a few changes away from this one.
+const CAVEGIRL: ChampionDef = {
+  name: "Cavegirl",
+  description: "Good at everything. Throws rocks from a comfortable distance.",
   radius: 6,
   moveSpeed: 60,
   attackRange: 48,
@@ -54,6 +60,7 @@ const CAVE_PERSON: ChampionDef = {
     maxMana: 300,
     armor: 20,
     attackDamage: 60,
+    abilityPower: 0,
     attackSpeed: 0.75,
     hpRegen: 1.5,
     manaRegen: 2,
@@ -63,16 +70,96 @@ const CAVE_PERSON: ChampionDef = {
     maxMana: 40,
     armor: 3.5,
     attackDamage: 3.5,
+    abilityPower: 0,
     attackSpeed: 0.025,
     hpRegen: 0.1,
     manaRegen: 0.1,
   },
 };
 
+const MELEE = { attackRange: 10, projectileSpeed: null };
+
+function champion(
+  name: string,
+  description: string,
+  { base, perLevel, ...rest }: Partial<
+    Omit<ChampionDef, "base" | "perLevel">
+  > & { base?: Partial<ChampionStats>; perLevel?: Partial<ChampionStats> }
+): ChampionDef {
+  return {
+    ...CAVEGIRL,
+    ...rest,
+    name,
+    description,
+    base: { ...CAVEGIRL.base, ...base },
+    perLevel: { ...CAVEGIRL.perLevel, ...perLevel },
+  };
+}
+
 export const CHAMPIONS: Record<ChampionName, ChampionDef> = {
-  cavegirl2: CAVE_PERSON,
-  caveman2: CAVE_PERSON,
+  cavegirl2: CAVEGIRL,
+  caveman2: champion(
+    "Caveman",
+    "A sturdier thrower who has to get a little closer.",
+    {
+      attackRange: 40,
+      base: { maxHp: 680, armor: 26 },
+      perLevel: { maxHp: 98 },
+    }
+  ),
+  hunter: champion("Hunter", "Outranges everyone, but goes down fast.", {
+    attackRange: 62,
+    projectileSpeed: 260,
+    base: { maxHp: 520, armor: 16, attackDamage: 58 },
+    perLevel: { maxHp: 80, attackDamage: 4 },
+  }),
+  knight: champion("Knight", "Slow and very hard to kill. Fights up close.", {
+    ...MELEE,
+    moveSpeed: 58,
+    base: { maxHp: 820, armor: 42, attackDamage: 62, hpRegen: 3 },
+    perLevel: { maxHp: 118, armor: 5 },
+  }),
+  samurai: champion("Samurai", "Few swings, but each one hurts.", {
+    ...MELEE,
+    moveSpeed: 64,
+    base: {
+      maxHp: 740,
+      armor: 32,
+      attackDamage: 86,
+      attackSpeed: 0.65,
+      hpRegen: 2.5,
+    },
+    perLevel: { maxHp: 104, armor: 4.5, attackDamage: 5 },
+  }),
+  ninja: champion("Ninja", "The fastest feet and the fastest blade.", {
+    ...MELEE,
+    moveSpeed: 72,
+    base: { maxHp: 680, armor: 30, attackSpeed: 1, hpRegen: 2.5 },
+    perLevel: { maxHp: 96, armor: 4, attackSpeed: 0.035 },
+  }),
+  sorcerer: champion(
+    "Sorcerer",
+    "Weak attacks, strong abilities, and the mana to keep casting.",
+    {
+      base: {
+        maxHp: 540,
+        maxMana: 420,
+        attackDamage: 48,
+        abilityPower: 30,
+        manaRegen: 4,
+      },
+      perLevel: { maxHp: 82, maxMana: 55, attackDamage: 2.5, abilityPower: 6 },
+    }
+  ),
+  monk: champion("Monk", "Heals so quickly that small wounds don't matter.", {
+    ...MELEE,
+    moveSpeed: 63,
+    base: { maxHp: 740, armor: 33, attackDamage: 64, hpRegen: 7 },
+    perLevel: { maxHp: 104, armor: 4.5, hpRegen: 0.7 },
+  }),
 };
+
+export const CHAMPION_NAMES = Object.keys(CHAMPIONS) as ChampionName[];
 
 export const MAX_LEVEL = 18;
 
@@ -168,7 +255,6 @@ export const NEXUS = {
 
 export const WAVES = {
   firstAt: seconds(5),
-  interval: seconds(30),
   composition: [
     "melee",
     "melee",
@@ -182,6 +268,13 @@ export const WAVES = {
 export const FOUNTAIN_RADIUS = 48;
 // fraction of max hp and mana restored per second while in the fountain
 export const FOUNTAIN_REGEN = 0.2;
+// restores this fraction of max hp and mana
+export const RELIC = {
+  heal: 0.25,
+  radius: 8,
+  firstAt: seconds(20),
+  respawn: seconds(40),
+};
 // how long a champion that hit an enemy champion stays a priority target
 export const CHAMPION_AGGRESSION_MEMORY = seconds(2);
 // ticks between path recomputations while chasing a moving target

@@ -183,9 +183,11 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
             >
               Shop (P)
             </button>
-            <button onMouseDown={preventFocus} onClick={() => level.recall()}>
-              Recall (B)
-            </button>
+            {hud.canRecall && (
+              <button onMouseDown={preventFocus} onClick={() => level.recall()}>
+                Recall (B)
+              </button>
+            )}
           </div>
         </div>
       </div>

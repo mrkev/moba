@@ -96,6 +96,7 @@ export function Shop({ hud, level }: { hud: HudState; level: MainLevel }) {
   );
 }
 
+// covers as much of the screen as a square this size
 const MINIMAP_SIZE = 176;
 
 // The scene draws into the canvas every frame; this handles the clicks.
@@ -114,12 +115,14 @@ export function Minimap({ level }: { level: MainLevel }) {
       clamp((e.clientY - rect.top) / rect.height),
     ] as const;
   };
+  const stretch = Math.sqrt(level.minimapAspect);
   return (
     <canvas
       ref={canvasRef}
       className="hud-panel hud-minimap"
-      width={MINIMAP_SIZE}
-      height={MINIMAP_SIZE}
+      width={Math.round(MINIMAP_SIZE * stretch)}
+      height={Math.round(MINIMAP_SIZE / stretch)}
+      style={{ "--stretch": stretch } as React.CSSProperties}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (e.button === 0) {

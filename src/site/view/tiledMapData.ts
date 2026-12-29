@@ -1,5 +1,6 @@
 import { TiledObject, TiledResource } from "@excaliburjs/plugin-tiled";
 import { MapData, StructurePlacement } from "../sim/mapData";
+import type { Rules } from "../sim/rules";
 import { Lane, Team, TurretTier } from "../sim/types";
 import { Vec } from "../sim/vec";
 
@@ -7,7 +8,7 @@ import { Vec } from "../sim/vec";
 // rather than letting the Tiled plugin create actors for them. (The plugin
 // then leaves them out of ObjectLayer.objects, so this reads the raw parsed
 // objects instead.)
-export const SIM_OBJECT_CLASSES = ["turret", "nexus", "fountain"];
+export const SIM_OBJECT_CLASSES = ["turret", "nexus", "fountain", "relic"];
 
 function pointInPolygon(p: Vec, polygon: Vec[]): boolean {
   let inside = false;
@@ -51,9 +52,9 @@ function centerOf(object: TiledObject): Vec {
 }
 
 // Reads what the simulation needs out of a loaded Tiled map: solid tiles
-// (from layers with a "solid" property) and the structure and fountain
+// (from layers with a "solid" property) and the structure, fountain and relic
 // objects.
-export function tiledMapData(resource: TiledResource): MapData {
+export function tiledMapData(resource: TiledResource, rules: Rules): MapData {
   const { width, height, tilewidth: tileSize } = resource.map;
   const solid = new Array<boolean>(width * height).fill(false);
 
@@ -69,6 +70,7 @@ export function tiledMapData(resource: TiledResource): MapData {
   }
 
   const structures: StructurePlacement[] = [];
+  const relics: Vec[] = [];
   const fountains: Partial<Record<Team, Vec>> = {};
   for (const layer of resource.getObjectLayers()) {
     const solidLayer = layer.properties.get("solid") === true;
@@ -109,6 +111,9 @@ export function tiledMapData(resource: TiledResource): MapData {
           fountains[requiredStringProp(object, "team") as Team] =
             centerOf(object);
           break;
+        case "relic":
+          relics.push(centerOf(object));
+          break;
       }
     }
   }
@@ -123,5 +128,7 @@ export function tiledMapData(resource: TiledResource): MapData {
     solid,
     structures,
     fountains: { blue: fountains.blue, red: fountains.red },
+    relics,
+    rules,
   };
 }
