@@ -1,5 +1,6 @@
 import { CSSProperties, PointerEvent, useEffect, useRef, useState } from "react";
 import { Announcer, EndScreen, Meter, Minimap, MuteButton, Shop, SocialButton } from "./HudParts";
+import { handleGameTouches } from "./gameTouches";
 import type { MainLevel } from "./MainLevel";
 import { TEAMS } from "./sim/types";
 import { Vec } from "./sim/vec";
@@ -326,8 +327,11 @@ export function TouchHUD({
   hud: HudState;
   level: MainLevel;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => handleGameTouches(root.current!), []);
+
   return (
-    <div className="hud touch-hud">
+    <div className="hud touch-hud" ref={root}>
       <Surface level={level} />
       <div className="touch-top">
         <Minimap level={level} />
