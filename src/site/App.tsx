@@ -8,7 +8,12 @@ import { PlayerHUD } from "./PlayerHUD";
 
 function championSelect(state: AppState) {
   if (state.mode === "bot" && !state.playing) {
-    return { team: teamOf(0), own: state.own, opponent: null };
+    return {
+      team: teamOf(0),
+      own: state.own,
+      opponent: null,
+      botLevel: state.level,
+    };
   }
   if (state.mode === "online" && state.session.status === "select") {
     const { own, opponent } = state.session;

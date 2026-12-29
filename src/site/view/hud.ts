@@ -10,6 +10,7 @@ import {
   Champion,
   ChampionName,
   GameState,
+  MatchStats,
   ItemId,
   PlayerId,
   Team,
@@ -39,6 +40,10 @@ export interface ScoreHud {
   deaths: number;
   creepScore: number;
   dead: boolean;
+  own: boolean;
+  bot: boolean;
+  // only once the game is over, since they change all the time
+  stats: MatchStats | null;
 }
 
 // What the React HUD shows, rounded so it only changes when the display does.
@@ -82,8 +87,18 @@ export interface HudState {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-function score(champ: Champion): ScoreHud {
+function score(
+  champ: Champion,
+  playerId: PlayerId,
+  over: boolean
+): ScoreHud {
+  const rounded = Object.fromEntries(
+    Object.entries(champ.stats).map(([stat, n]) => [stat, Math.round(n)])
+  ) as unknown as MatchStats;
   return {
+    own: champ.playerId === playerId,
+    bot: champ.bot != null,
+    stats: over ? rounded : null,
     champion: champ.champion,
     team: champ.team,
     level: champ.level,
@@ -154,7 +169,7 @@ export function computeHud(
     canRecall: state.rules.recall,
     scores: state.units
       .filter((u): u is Champion => u.kind === "champion")
-      .map(score),
+      .map((c) => score(c, playerId, state.winner != null)),
     gameTime: Math.floor(state.tick / TICK_RATE),
     winner: state.winner,
     debug: view.debug,

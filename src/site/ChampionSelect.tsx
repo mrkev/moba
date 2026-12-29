@@ -3,7 +3,13 @@ import type { GameApp } from "./GameApp";
 import { Selection } from "./match";
 import { KITS } from "./sim/kits";
 import { CHAMPION_NAMES, ChampionDef, CHAMPIONS } from "./sim/constants";
-import { AbilitySlot, ChampionName, Team } from "./sim/types";
+import {
+  AbilitySlot,
+  BOT_LEVELS,
+  BotLevel,
+  ChampionName,
+  Team,
+} from "./sim/types";
 import { ABILITY_ICONS } from "./view/abilityIcons";
 import { CHAMPION_FACESETS } from "./view/sprites";
 
@@ -17,6 +23,12 @@ const STATS: { label: string; of: (def: ChampionDef) => number }[] = [
   { label: "Range", of: (def) => def.attackRange },
   { label: "Speed", of: (def) => def.moveSpeed - 45 },
 ];
+
+const LEVEL_NAMES: Record<BotLevel, string> = {
+  easy: "Easy",
+  normal: "Normal",
+  hard: "Hard",
+};
 
 // compared to the champion who's best at it
 const BEST = STATS.map(({ of }) =>
@@ -86,12 +98,14 @@ export function ChampionSelect({
   team,
   own,
   opponent,
+  botLevel,
 }: {
   game: GameApp;
   team: Team;
   own: Selection;
   // null when playing against the bot
   opponent: Selection | null;
+  botLevel?: BotLevel;
 }) {
   return (
     <div className="hud select">
@@ -117,7 +131,18 @@ export function ChampionSelect({
               <div className="unknown">?</div>
               <div>
                 <div className="hud-dim">Bot</div>
-                <b>Random</b>
+                <div className="select-level" role="group" aria-label="Bot">
+                  {BOT_LEVELS.map((level) => (
+                    <button
+                      key={level}
+                      className={level === botLevel ? "chosen" : ""}
+                      aria-pressed={level === botLevel}
+                      onClick={() => game.setBotLevel(level)}
+                    >
+                      {LEVEL_NAMES[level]}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}

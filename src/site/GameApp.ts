@@ -14,11 +14,11 @@ import {
 import { INITIAL_SESSION, Session, SessionState } from "./net/session";
 import { trysteroTransport } from "./net/transport";
 import { CHAMPION_NAMES } from "./sim/constants";
-import { ChampionName } from "./sim/types";
+import { BOT_LEVELS, BotLevel, ChampionName } from "./sim/types";
 
 export type AppState =
   | { mode: "menu" }
-  | { mode: "bot"; own: Selection; playing: boolean }
+  | { mode: "bot"; own: Selection; level: BotLevel; playing: boolean }
   | {
       mode: "online";
       role: "host" | "guest";
@@ -32,9 +32,20 @@ const BUILD = new URL(import.meta.url).pathname.split("/").pop() ?? "";
 
 const TITLE = "MOBA";
 
-function botSetup(champion: ChampionName) {
+const BOT_LEVEL_KEY = "moba-bot-level";
+
+function storedBotLevel(): BotLevel {
+  try {
+    const stored = localStorage.getItem(BOT_LEVEL_KEY);
+    return BOT_LEVELS.find((level) => level === stored) ?? "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+function botSetup(champion: ChampionName, level: BotLevel) {
   const [player, bot] = setup([champion, randomChampion(champion)]);
-  return [player, { ...bot, bot: "normal" as const }];
+  return [player, { ...bot, bot: level }];
 }
 
 function randomChampion(except: ChampionName | null = null): ChampionName {
@@ -79,7 +90,12 @@ export class GameApp {
   }
 
   playBot() {
-    this.setState({ mode: "bot", own: NO_SELECTION, playing: false });
+    this.setState({
+      mode: "bot",
+      own: NO_SELECTION,
+      level: storedBotLevel(),
+      playing: false,
+    });
     // load while they choose
     void this.startEngine();
   }
@@ -105,6 +121,17 @@ export class GameApp {
     this.select({ ready });
   }
 
+  setBotLevel(level: BotLevel) {
+    if (this.state.mode === "bot" && !this.state.playing) {
+      this.setState({ ...this.state, level });
+      try {
+        localStorage.setItem(BOT_LEVEL_KEY, level);
+      } catch {
+        // not allowed to remember it
+      }
+    }
+  }
+
   private select(change: Partial<Selection>) {
     this.session?.select(change);
     if (this.state.mode !== "bot" || this.state.playing) {
@@ -112,16 +139,18 @@ export class GameApp {
     }
     const own = { ...this.state.own, ...change };
     if (!own.ready || own.champion == null) {
-      this.setState({ mode: "bot", own, playing: false });
+      this.setState({ ...this.state, own });
       return;
     }
     // the bot is always ready
-    this.setState({ mode: "bot", own, playing: true });
+    const { level } = this.state;
+    this.setState({ ...this.state, own, playing: true });
     this.level.startMatch(
-      new BotMatch(botSetup(own.champion), () =>
+      new BotMatch(botSetup(own.champion, level), () =>
         this.setState({
           mode: "bot",
           own: { ...own, ready: false },
+          level,
           playing: false,
         })
       )

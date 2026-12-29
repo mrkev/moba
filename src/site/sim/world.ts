@@ -1,4 +1,4 @@
-import { CHAMPIONS, MINIONS } from "./constants";
+import { CHAMPIONS, MINIONS, TICK_RATE } from "./constants";
 import { updateStats } from "./progression";
 import {
   BotLevel,
@@ -178,6 +178,7 @@ export function spawnChampion(
       healing: 0,
       gold: 0,
     },
+    guardianReadyTick: 0,
     recallLeft: null,
     dead: false,
     respawnIn: 0,
@@ -199,6 +200,9 @@ export function spawnMinion(
   pos: Vec
 ): Minion {
   const stats = MINIONS[minion];
+  const strength =
+    1 + (state.rules.minionGrowth * state.tick) / (60 * TICK_RATE);
+  const maxHp = stats.maxHp * strength;
   const unit: Minion = {
     kind: "minion",
     id: newId(state),
@@ -207,10 +211,13 @@ export function spawnMinion(
     lane,
     pos: { ...pos },
     radius: stats.radius,
-    hp: stats.maxHp,
-    maxHp: stats.maxHp,
+    hp: maxHp,
+    maxHp,
     armor: stats.armor,
-    attack: { ...stats.attack },
+    attack: stats.attack && {
+      ...stats.attack,
+      damage: stats.attack.damage * strength,
+    },
     attackCooldown: 0,
     targetId: null,
     lastDamagedBy: null,

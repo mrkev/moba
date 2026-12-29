@@ -1,4 +1,5 @@
-import { CHAMPION_AGGRESSION_MEMORY, TICK_RATE } from "./constants";
+import { CHAMPION_AGGRESSION_MEMORY, seconds, TICK_RATE } from "./constants";
+import { itemPassive } from "./items";
 import {
   Champion,
   Effect,
@@ -17,6 +18,9 @@ const KNOCKBACK_SPEED = 240;
 const PARRY_REACH = 70;
 // how much of the damage dealt to a marked target is added to the mark
 const MARK_SHARE = 0.4;
+// a Guardian Amulet saves champions below this fraction of their health
+const GUARDIAN_BELOW = 0.3;
+const GUARDIAN_COOLDOWN = seconds(60);
 
 export function getEffect<K extends Effect["kind"]>(
   unit: Unit,
@@ -113,6 +117,9 @@ export function applyDamage(
     sourceId: source?.id ?? null,
     amount: dealt,
   });
+  if (target.kind === "champion") {
+    guard(state, target);
+  }
 
   if (source) {
     target.lastDamagedBy = source.id;
@@ -132,6 +139,58 @@ export function applyDamage(
       source.stats.championDamage += dealt;
       source.lastHitChampionTick = state.tick;
     }
+  }
+}
+
+function guard(state: GameState, champ: Champion) {
+  const guardian = itemPassive(champ.items, "guardian");
+  if (
+    guardian > 0 &&
+    champ.hp > 0 &&
+    champ.hp < champ.maxHp * GUARDIAN_BELOW &&
+    state.tick >= champ.guardianReadyTick
+  ) {
+    champ.guardianReadyTick = state.tick + GUARDIAN_COOLDOWN;
+    addEffect(champ, {
+      kind: "shield",
+      amount: champ.maxHp * guardian,
+      until: state.tick + seconds(4),
+    });
+  }
+}
+
+// A basic attack landing, with what items add to it.
+export function attackHit(
+  state: GameState,
+  source: Unit | null,
+  target: Unit,
+  damage: number,
+  events: SimEvent[]
+) {
+  const parried = getEffect(target, "parry") != null;
+  const before = target.hp;
+  applyDamage(state, source, target, damage, events);
+  if (parried || source == null) {
+    return;
+  }
+  if (source.kind === "champion") {
+    heal(
+      source,
+      (before - target.hp) * itemPassive(source.items, "lifesteal"),
+      events
+    );
+    const chill = itemPassive(source.items, "chill");
+    if (chill > 0 && target.kind !== "structure" && isAlive(target)) {
+      addEffect(target, {
+        kind: "slow",
+        amount: chill,
+        until: state.tick + seconds(1),
+      });
+    }
+  }
+  if (target.kind === "champion" && source.kind !== "structure") {
+    const thorns = itemPassive(target.items, "thorns");
+    applyDamage(state, target, source, damage * thorns, events, true);
   }
 }
 
@@ -179,6 +238,18 @@ export function applyHit(
       perSecond: hit.burn.perSecond,
       sourceId: source.id,
       until: state.tick + hit.burn.duration,
+    });
+  }
+  const ember =
+    source?.kind === "champion" && hit.damage > 0
+      ? itemPassive(source.items, "ember")
+      : 0;
+  if (ember > 0 && source && !hit.burn) {
+    addEffect(target, {
+      kind: "burn",
+      perSecond: target.maxHp * ember,
+      sourceId: source.id,
+      until: state.tick + seconds(3),
     });
   }
   if (hit.stun) {
@@ -284,7 +355,7 @@ export function tryAttack(
   unit.attackCooldown = attack.interval;
   events.push({ type: "attack", sourceId: unit.id, targetId: target.id });
   if (attack.projectileSpeed == null) {
-    applyDamage(state, unit, target, damage, events);
+    attackHit(state, unit, target, damage, events);
   } else {
     state.projectiles.push({
       kind: "homing",

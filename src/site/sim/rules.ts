@@ -7,6 +7,8 @@ export interface Rules {
   // passive income, starting with the first minion wave
   goldPerSecond: number;
   waveInterval: number; // ticks
+  // minions get this much stronger every minute, as a fraction
+  minionGrowth: number;
   // turrets and nexuses have this much of their usual health
   structureHealth: number;
   // whether champions can teleport home, and heal once there
@@ -19,6 +21,7 @@ export const RIFT_RULES: Rules = {
   startGold: ECONOMY.startingGold,
   goldPerSecond: ECONOMY.goldPerSecond,
   waveInterval: seconds(30),
+  minionGrowth: 0.05,
   structureHealth: 1,
   recall: true,
   fountainHeals: true,
@@ -30,6 +33,7 @@ export const ABYSS_RULES: Rules = {
   startGold: 1400,
   goldPerSecond: 4,
   waveInterval: seconds(25),
+  minionGrowth: 0.08,
   structureHealth: 0.5,
   recall: false,
   fountainHeals: false,

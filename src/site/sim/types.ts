@@ -13,7 +13,8 @@ export type ChampionName =
   | "ninja"
   | "sorcerer"
   | "monk";
-export type BotLevel = "easy" | "normal" | "hard";
+export const BOT_LEVELS = ["easy", "normal", "hard"] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
 export type MinionType = "melee" | "caster";
 export type AbilitySlot = "q" | "w" | "e" | "r";
 export type ItemId =
@@ -27,7 +28,13 @@ export type ItemId =
   | "bfSword"
   | "largeRod"
   | "giantsBelt"
-  | "chainVest";
+  | "chainVest"
+  | "vampireFang"
+  | "thornedVest"
+  | "frostMallet"
+  | "guardianAmulet"
+  | "emberMask"
+  | "sandClock";
 
 export type EntityId = number;
 export type PlayerId = number;
@@ -168,6 +175,8 @@ export interface Champion extends MobileUnit {
   manaRegen: number; // per second
   gold: number;
   items: (ItemId | null)[];
+  // when a Guardian Amulet can save this champion again
+  guardianReadyTick: number;
 
   // ticks left channeling a recall, null when not recalling
   recallLeft: number | null;

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { audio, useMuted } from "./audio";
 import type { MainLevel } from "./MainLevel";
+import { CHAMPIONS } from "./sim/constants";
 import { ITEM_IDS, ITEMS } from "./sim/items";
 import { useTouch } from "./touch";
 import { HudState } from "./view/hud";
+import { CHAMPION_FACESETS } from "./view/sprites";
 import {
   describeItem,
   formatTime,
@@ -156,12 +158,39 @@ export function EndScreen({ hud, level }: { hud: HudState; level: MainLevel }) {
           {won ? "Victory" : "Defeat"}
         </h1>
         <div>Game length {formatTime(hud.gameTime)}</div>
-        {hud.scores.map((s) => (
-          <div key={s.champion + s.team}>
-            {s.team} · level {s.level} · {s.kills}/{s.deaths} ·{" "}
-            {s.creepScore} cs
-          </div>
-        ))}
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Level</th>
+              <th>Kills / deaths</th>
+              <th>Minions</th>
+              <th>Damage to champions</th>
+              <th>Damage taken</th>
+              <th>Healed</th>
+              <th>Gold</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hud.scores.map((s, i) => (
+              <tr key={i} className={s.own ? "own" : undefined}>
+                <th className={`team-${s.team}`}>
+                  <img src={CHAMPION_FACESETS[s.champion]} alt="" />
+                  {s.own ? "You" : CHAMPIONS[s.champion].name}
+                </th>
+                <td>{s.level}</td>
+                <td>
+                  {s.kills} / {s.deaths}
+                </td>
+                <td>{s.creepScore}</td>
+                <td>{s.stats?.championDamage.toLocaleString()}</td>
+                <td>{s.stats?.damageTaken.toLocaleString()}</td>
+                <td>{s.stats?.healing.toLocaleString()}</td>
+                <td>{s.stats?.gold.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <button onClick={() => level.restart()}>Play again</button>
       </div>
     </div>

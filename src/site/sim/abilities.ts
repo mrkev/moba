@@ -1,3 +1,4 @@
+import { itemPassive } from "./items";
 import { getEffect, removeEffect } from "./combat";
 import { seconds } from "./constants";
 import { AbilityDef, KITS } from "./kits";
@@ -97,7 +98,10 @@ export function castAbility(
     return;
   }
   champ.mana -= def.manaCost[ability.rank - 1];
-  ability.cooldown = seconds(def.cooldown[ability.rank - 1]);
+  ability.cooldown = Math.round(
+    seconds(def.cooldown[ability.rank - 1]) *
+      (1 - itemPassive(champ.items, "haste"))
+  );
   champ.recallLeft = null;
   events.push({ type: "cast", sourceId: champ.id, slot });
 }

@@ -33,34 +33,34 @@ const CAST_ORDER: AbilitySlot[] = ["r", "q", "w", "e"];
 const FIGHTER: ItemId[] = [
   "longSword",
   "clothArmor",
+  "vampireFang",
+  "frostMallet",
+  "guardianAmulet",
   "bfSword",
-  "chainVest",
-  "giantsBelt",
-  "dagger",
 ];
 const TANK: ItemId[] = [
   "clothArmor",
   "rubyCrystal",
-  "chainVest",
-  "giantsBelt",
+  "thornedVest",
+  "frostMallet",
+  "guardianAmulet",
   "bfSword",
-  "chainVest",
 ];
 const SHOOTER: ItemId[] = [
   "longSword",
   "dagger",
+  "vampireFang",
   "bfSword",
-  "bfSword",
-  "rubyCrystal",
-  "chainVest",
+  "frostMallet",
+  "guardianAmulet",
 ];
 const CASTER: ItemId[] = [
   "amplifyingTome",
   "sapphireCrystal",
+  "sandClock",
+  "emberMask",
   "largeRod",
-  "largeRod",
-  "rubyCrystal",
-  "chainVest",
+  "guardianAmulet",
 ];
 const BUILDS: Record<ChampionName, ItemId[]> = {
   cavegirl2: SHOOTER,

@@ -12,10 +12,27 @@ export interface ItemStats {
   moveSpeed?: number;
 }
 
+// What an item does besides its stats. Having it twice doesn't add up.
+export interface ItemPassives {
+  // heals for this fraction of the damage attacks deal
+  lifesteal: number;
+  // attackers take this fraction of their attack's damage
+  thorns: number;
+  // attacks slow by this much, for a second
+  chill: number;
+  // a shield for this fraction of max health when low, now and then
+  guardian: number;
+  // abilities burn for this much of the target's max health per second
+  ember: number;
+  // abilities come back this much sooner, as a fraction
+  haste: number;
+}
+
 export interface ItemDef {
   name: string;
   cost: number;
   stats: ItemStats;
+  passive?: Partial<ItemPassives>;
 }
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -42,6 +59,42 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   },
   giantsBelt: { name: "Giant's Belt", cost: 900, stats: { maxHp: 350 } },
   chainVest: { name: "Chain Vest", cost: 800, stats: { armor: 40 } },
+  vampireFang: {
+    name: "Vampire Fang",
+    cost: 1800,
+    stats: { attackDamage: 35 },
+    passive: { lifesteal: 0.12 },
+  },
+  thornedVest: {
+    name: "Thorned Vest",
+    cost: 1700,
+    stats: { armor: 55 },
+    passive: { thorns: 0.25 },
+  },
+  frostMallet: {
+    name: "Frost Mallet",
+    cost: 1900,
+    stats: { maxHp: 300, attackDamage: 20 },
+    passive: { chill: 0.25 },
+  },
+  guardianAmulet: {
+    name: "Guardian Amulet",
+    cost: 1800,
+    stats: { maxHp: 250, armor: 20 },
+    passive: { guardian: 0.3 },
+  },
+  emberMask: {
+    name: "Ember Mask",
+    cost: 1900,
+    stats: { abilityPower: 50, maxHp: 150 },
+    passive: { ember: 0.02 },
+  },
+  sandClock: {
+    name: "Sand Clock",
+    cost: 1600,
+    stats: { abilityPower: 30, maxMana: 250 },
+    passive: { haste: 0.2 },
+  },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
@@ -65,4 +118,18 @@ export function itemStats(items: (ItemId | null)[]): Required<ItemStats> {
     }
   }
   return total;
+}
+
+// the best of each passive among the items
+export function itemPassive(
+  items: (ItemId | null)[],
+  passive: keyof ItemPassives
+): number {
+  let best = 0;
+  for (const id of items) {
+    if (id != null) {
+      best = Math.max(best, ITEMS[id].passive?.[passive] ?? 0);
+    }
+  }
+  return best;
 }

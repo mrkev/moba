@@ -1,6 +1,6 @@
 import {
-  applyDamage,
   applyHit,
+  attackHit,
   enemiesWhere,
   getEffect,
   heal,
@@ -367,7 +367,7 @@ export function updateProjectiles(state: GameState, events: SimEvent[]) {
       }
       const d = distance(p.pos, target.pos);
       if (d <= step + target.radius) {
-        applyDamage(
+        attackHit(
           state,
           getUnit(state, p.sourceId),
           target,
