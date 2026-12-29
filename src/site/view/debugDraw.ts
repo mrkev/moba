@@ -44,7 +44,8 @@ export function drawSimDebug(state: GameState, map: MapData) {
       if (!isAlive(unit)) {
         continue;
       }
-      const color = TEAM_COLORS[unit.team];
+      const color =
+        unit.team === "neutral" ? ex.Color.Orange : TEAM_COLORS[unit.team];
       const pos = v(unit.pos);
 
       if (unit.kind !== "structure" && unit.path.length > 0) {

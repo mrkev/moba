@@ -52,6 +52,7 @@ export function testMap(solidTiles: [number, number][] = []): MapData {
     solid,
     fountains: { blue: { x: 48, y: 984 }, red: { x: 976, y: 40 } },
     relics: [],
+    camps: [],
     rules: RIFT_RULES,
     structures: [
       turret("red", "outer", "top", 304, 80),
@@ -132,6 +133,7 @@ export function singleLaneMap(): MapData {
       { x: 560, y: 176 },
       { x: 720, y: 336 },
     ],
+    camps: [],
     rules: ABYSS_RULES,
   };
 }

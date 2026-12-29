@@ -1,4 +1,4 @@
-import { AttackStats, ChampionName, MinionType } from "./types";
+import { AttackStats, ChampionName, MinionType, MonsterKind } from "./types";
 
 export const TICK_RATE = 60; // ticks per second
 export const TICK_MS = 1000 / TICK_RATE;
@@ -279,3 +279,83 @@ export const RELIC = {
 export const CHAMPION_AGGRESSION_MEMORY = seconds(2);
 // ticks between path recomputations while chasing a moving target
 export const REPATH_INTERVAL = seconds(0.25);
+
+export const MONSTERS: Record<
+  MonsterKind,
+  MobileStats & {
+    gold: number;
+    xp: number;
+    // how many live in a camp
+    count: number;
+    firstAt: number;
+    // after the last one in the camp dies
+    respawn: number;
+  }
+> = {
+  slime: {
+    maxHp: 280,
+    armor: 0,
+    radius: 5,
+    moveSpeed: 45,
+    gold: 28,
+    xp: 45,
+    count: 3,
+    firstAt: seconds(30),
+    respawn: seconds(75),
+    attack: {
+      damage: 14,
+      range: 6,
+      interval: seconds(1.2),
+      projectileSpeed: null,
+    },
+  },
+  bear: {
+    maxHp: 1000,
+    armor: 15,
+    radius: 7,
+    moveSpeed: 55,
+    gold: 95,
+    xp: 160,
+    count: 1,
+    firstAt: seconds(30),
+    respawn: seconds(90),
+    attack: {
+      damage: 42,
+      range: 8,
+      interval: seconds(1.3),
+      projectileSpeed: null,
+    },
+  },
+  cyclops: {
+    maxHp: 4200,
+    armor: 40,
+    radius: 14,
+    moveSpeed: 40,
+    gold: 150,
+    xp: 400,
+    count: 1,
+    firstAt: seconds(180),
+    respawn: seconds(240),
+    attack: {
+      damage: 130,
+      range: 14,
+      interval: seconds(1.6),
+      projectileSpeed: null,
+    },
+  },
+};
+// monsters go home when they get further away than this
+export const MONSTER_LEASH_RANGE = 110;
+// fraction of max health they get back per second on the way
+export const MONSTER_HOME_REGEN = 0.2;
+// monsters get this much stronger every minute, like minions
+export const MONSTER_GROWTH = 0.05;
+
+// for the whole team that kills the cyclops
+export const BOSS_REWARD = {
+  gold: 150,
+  might: 0.2,
+  // health per second
+  regen: 8,
+  duration: seconds(90),
+};

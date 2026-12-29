@@ -43,7 +43,11 @@ import { computeHud, hudEqual, HudState } from "./view/hud";
 import { EventEffects } from "./view/EventEffects";
 import { Snowfall } from "./view/fx";
 import { Minimap, renderMapImage } from "./view/minimap";
-import { CHAMPION_SPRITES, MINION_SPRITES } from "./view/sprites";
+import {
+  CHAMPION_SPRITES,
+  MINION_SPRITES,
+  MONSTER_SPRITES,
+} from "./view/sprites";
 import { tiledMapData } from "./view/tiledMapData";
 
 // when catching up on more ticks than this at once, only show the effects of
@@ -631,7 +635,9 @@ export class MainLevel extends ex.Scene {
               unit,
               unit.kind === "champion"
                 ? CHAMPION_SPRITES[unit.champion]
-                : MINION_SPRITES[unit.team][unit.minion],
+                : unit.kind === "monster"
+                  ? MONSTER_SPRITES[unit.monster]
+                  : MINION_SPRITES[unit.team][unit.minion],
               this.relationTo(unit),
               unit.kind === "champion"
                 ? (this.match?.players[unit.playerId].name ?? null)

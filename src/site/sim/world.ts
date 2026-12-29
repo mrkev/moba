@@ -1,4 +1,10 @@
-import { CHAMPIONS, MINIONS, TICK_RATE } from "./constants";
+import {
+  CHAMPIONS,
+  MINIONS,
+  MONSTER_GROWTH,
+  MONSTERS,
+  TICK_RATE,
+} from "./constants";
 import { updateStats } from "./progression";
 import {
   BotLevel,
@@ -9,6 +15,7 @@ import {
   Lane,
   Minion,
   MinionType,
+  Monster,
   PlayerId,
   Structure,
   Team,
@@ -95,6 +102,9 @@ export function canAttack(
     target.team !== attacker.team &&
     isAlive(target) &&
     !isHidden(target) &&
+    // monsters and champions only bother each other
+    (target.kind !== "monster" || attacker.kind === "champion") &&
+    (attacker.kind !== "monster" || target.kind === "champion") &&
     (target.kind !== "structure" || isVulnerable(state, target))
   );
 }
@@ -231,6 +241,49 @@ export function spawnMinion(
     repathIn: 0,
     dash: null,
     waypointIndex: 0,
+  };
+  state.units.push(unit);
+  return unit;
+}
+
+export function spawnMonster(
+  state: GameState,
+  camp: number,
+  pos: Vec
+): Monster {
+  const { monster } = state.camps[camp];
+  const stats = MONSTERS[monster];
+  const strength = 1 + (MONSTER_GROWTH * state.tick) / (60 * TICK_RATE);
+  const maxHp = stats.maxHp * strength;
+  const unit: Monster = {
+    kind: "monster",
+    id: newId(state),
+    monster,
+    camp,
+    team: "neutral",
+    pos: { ...pos },
+    home: { ...pos },
+    goingHome: false,
+    radius: stats.radius,
+    hp: maxHp,
+    maxHp,
+    armor: stats.armor,
+    attack: stats.attack && {
+      ...stats.attack,
+      damage: stats.attack.damage * strength,
+    },
+    attackCooldown: 0,
+    targetId: null,
+    lastDamagedBy: null,
+    baseMoveSpeed: stats.moveSpeed,
+    moveSpeed: stats.moveSpeed,
+    effects: [],
+    facing: { x: 0, y: 1 },
+    moving: false,
+    path: [],
+    pathGoal: null,
+    repathIn: 0,
+    dash: null,
   };
   state.units.push(unit);
   return unit;

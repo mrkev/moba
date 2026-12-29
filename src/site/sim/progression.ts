@@ -17,11 +17,15 @@ export function updateStats(state: GameState, unit: Mobile) {
   let hasteMove = 0;
   let hasteAttack = 0;
   let slow = 0;
+  let might = 1;
   for (const effect of unit.effects) {
     switch (effect.kind) {
       case "haste":
         hasteMove += effect.moveSpeed;
         hasteAttack += effect.attackSpeed;
+        break;
+      case "might":
+        might += effect.amount;
         break;
       case "slow":
         slow = Math.max(slow, effect.amount);
@@ -46,7 +50,7 @@ export function updateStats(state: GameState, unit: Mobile) {
     unit.hp = Math.min(unit.hp, unit.maxHp);
     unit.mana = Math.min(unit.mana, unit.maxMana);
     unit.armor = stat("armor") + items.armor;
-    unit.abilityPower = stat("abilityPower") + items.abilityPower;
+    unit.abilityPower = (stat("abilityPower") + items.abilityPower) * might;
     unit.hpRegen = stat("hpRegen");
     unit.manaRegen = stat("manaRegen");
     unit.baseMoveSpeed = def.moveSpeed + items.moveSpeed;
@@ -55,7 +59,7 @@ export function updateStats(state: GameState, unit: Mobile) {
       def.base.attackSpeed *
       (1 + def.perLevel.attackSpeed * growth + items.attackSpeed + hasteAttack);
     unit.attack = {
-      damage: stat("attackDamage") + items.attackDamage,
+      damage: (stat("attackDamage") + items.attackDamage) * might,
       range: def.attackRange,
       interval: Math.max(1, Math.round(TICK_RATE / attacksPerSecond)),
       projectileSpeed: def.projectileSpeed,

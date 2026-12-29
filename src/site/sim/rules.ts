@@ -11,6 +11,8 @@ export interface Rules {
   minionGrowth: number;
   // turrets and nexuses have this much of their usual health
   structureHealth: number;
+  // and this much more for every player per team after the first
+  structureHealthPerPlayer: number;
   // whether champions can teleport home, and heal once there
   recall: boolean;
   fountainHeals: boolean;
@@ -23,6 +25,7 @@ export const RIFT_RULES: Rules = {
   waveInterval: seconds(30),
   minionGrowth: 0.05,
   structureHealth: 1,
+  structureHealthPerPlayer: 0,
   recall: true,
   fountainHeals: true,
 };
@@ -35,6 +38,8 @@ export const ABYSS_RULES: Rules = {
   waveInterval: seconds(25),
   minionGrowth: 0.08,
   structureHealth: 0.5,
+  // they all push the same lane
+  structureHealthPerPlayer: 0.4,
   recall: false,
   fountainHeals: false,
 };

@@ -527,3 +527,13 @@
 .hud-emotes .hud-ping {
   grid-column: 1 / -1;
 }
+
+/* wins over the square buttons around it */
+.touch-hud .hud-emotes .hud-ping {
+  width: auto;
+}
+
+/* the emotes open over the ability buttons */
+.touch-top:has(.hud-emotes) {
+  z-index: 2;
+}

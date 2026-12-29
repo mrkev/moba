@@ -1,9 +1,11 @@
 import { botInput } from "./bot";
 import { tickEffects } from "./combat";
+import { updateCamps, updateMonster } from "./jungle";
 import { MapData } from "./mapData";
 import { separateUnits } from "./movement";
 import { updateStats } from "./progression";
 import {
+  moveDash,
   passiveIncome,
   resolveDeaths,
   spawnWaves,
@@ -79,6 +81,7 @@ export function step(
   passiveIncome(state);
 
   spawnWaves(state, map);
+  updateCamps(state);
 
   for (const unit of state.units) {
     // killed earlier this tick
@@ -97,6 +100,10 @@ export function step(
         break;
       case "minion":
         updateMinion(state, map, unit, events);
+        break;
+      case "monster":
+        if (unit.dash) moveDash(state, map, unit, events);
+        else updateMonster(state, map, unit, events);
         break;
       case "structure":
         updateStructure(state, unit, events);

@@ -1,14 +1,14 @@
 import { TiledObject, TiledResource } from "@excaliburjs/plugin-tiled";
 import { MapData, StructurePlacement } from "../sim/mapData";
 import type { Rules } from "../sim/rules";
-import { Lane, Team, TurretTier } from "../sim/types";
+import { Lane, MonsterKind, Team, TurretTier } from "../sim/types";
 import { Vec } from "../sim/vec";
 
 // Map object classes the simulation reads; the view draws these itself
 // rather than letting the Tiled plugin create actors for them. (The plugin
 // then leaves them out of ObjectLayer.objects, so this reads the raw parsed
 // objects instead.)
-export const SIM_OBJECT_CLASSES = ["turret", "nexus", "fountain", "relic"];
+export const SIM_OBJECT_CLASSES = ["turret", "nexus", "fountain", "relic", "camp"];
 
 function pointInPolygon(p: Vec, polygon: Vec[]): boolean {
   let inside = false;
@@ -71,6 +71,7 @@ export function tiledMapData(resource: TiledResource, rules: Rules): MapData {
 
   const structures: StructurePlacement[] = [];
   const relics: Vec[] = [];
+  const camps: MapData["camps"] = [];
   const fountains: Partial<Record<Team, Vec>> = {};
   for (const layer of resource.getObjectLayers()) {
     const solidLayer = layer.properties.get("solid") === true;
@@ -111,6 +112,12 @@ export function tiledMapData(resource: TiledResource, rules: Rules): MapData {
           fountains[requiredStringProp(object, "team") as Team] =
             centerOf(object);
           break;
+        case "camp":
+          camps.push({
+            monster: requiredStringProp(object, "monster") as MonsterKind,
+            pos: centerOf(object),
+          });
+          break;
         case "relic":
           relics.push(centerOf(object));
           break;
@@ -129,6 +136,7 @@ export function tiledMapData(resource: TiledResource, rules: Rules): MapData {
     structures,
     fountains: { blue: fountains.blue, red: fountains.red },
     relics,
+    camps,
     rules,
   };
 }

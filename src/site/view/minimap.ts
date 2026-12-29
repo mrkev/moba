@@ -1,6 +1,6 @@
 import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
-import { GameState, PlayerId, Team } from "../sim/types";
+import { Champion, GameState, PlayerId, Team } from "../sim/types";
 import { Vec } from "../sim/vec";
 import { championOf, isHidden, isVulnerable } from "../sim/world";
 
@@ -132,6 +132,12 @@ export class Minimap {
           size
         );
         ctx.globalAlpha = 1;
+      } else if (unit.kind === "monster") {
+        const size = unit.monster === "cyclops" ? 6 : 3;
+        ctx.fillStyle = "#ffb43a";
+        ctx.beginPath();
+        ctx.arc(px(unit.pos.x), py(unit.pos.y), size / 2, 0, Math.PI * 2);
+        ctx.fill();
       } else if (unit.kind === "minion") {
         ctx.fillStyle = TEAM_COLORS[unit.team];
         ctx.fillRect(px(unit.pos.x) - 1, py(unit.pos.y) - 1, 2, 2);
@@ -141,7 +147,7 @@ export class Minimap {
     // champions on top, yourself last
     const champions = state.units
       .filter(
-        (u) =>
+        (u): u is Champion =>
           u.kind === "champion" &&
           !u.dead &&
           !(u.team !== team && isHidden(u))

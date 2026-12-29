@@ -1,5 +1,5 @@
 import type { Rules } from "./rules";
-import { Lane, LANES, Team, TurretTier } from "./types";
+import { Lane, LANES, MonsterKind, Team, TurretTier } from "./types";
 import { Vec } from "./vec";
 
 export interface StructurePlacement {
@@ -22,6 +22,7 @@ export interface MapData {
   structures: StructurePlacement[];
   fountains: Record<Team, Vec>;
   relics: Vec[];
+  camps: { monster: MonsterKind; pos: Vec }[];
   rules: Rules;
 }
 

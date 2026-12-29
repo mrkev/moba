@@ -7,7 +7,7 @@ import {
   dirOf,
 } from "./DirectionalAnim";
 import { angleOf, projectileGraphic } from "./fx";
-import { CharacterSprites, emoteImages, relicSprite, structureSprite } from "./sprites";
+import { emoteImages, relicSprite, UnitSprites, structureSprite } from "./sprites";
 
 export type Relation = "self" | "ally" | "enemy";
 
@@ -28,6 +28,8 @@ const REGEN = ex.Color.fromHex("#5ad65a");
 const REGEN_FILL = ex.Color.fromRGB(90, 214, 90, 0.25);
 const BURN = ex.Color.fromHex("#ff8a2a");
 const BURN_FILL = ex.Color.fromRGB(255, 120, 30, 0.35);
+const MIGHT = ex.Color.fromHex("#ff5a3c");
+const MIGHT_FILL = ex.Color.fromRGB(255, 90, 60, 0.25);
 const MARK = ex.Color.fromHex("#a04ad0");
 const SHIELD = ex.Color.fromHex("#9fe0ff");
 // how long a unit blinks when hit, in ms
@@ -75,7 +77,7 @@ export class UnitActor extends ex.Actor {
 
   constructor(
     unit: Mobile,
-    sprites: CharacterSprites,
+    sprites: UnitSprites,
     private readonly relation: Relation,
     name: string | null = null
   ) {
@@ -97,20 +99,26 @@ export class UnitActor extends ex.Actor {
     if (unit.kind === "minion") {
       this.scale = ex.vec(0.75, 0.75);
     }
-    const barWidth = unit.kind === "champion" ? 16 : 12;
+    const barWidth = unit.radius > 10 ? 40 : unit.kind === "champion" ? 16 : 12;
+    // above the sprite, and big ones' shadows are bigger
+    const top = unit.radius > 10 ? -30 : -14;
     // status rings, under the sprite
     this.graphics.onPreDraw = (ctx) => {
       ctx.save();
       ctx.scale(1 / this.scale.x, 1 / this.scale.y);
       const feet = ex.vec(0, 6);
       const { effects } = this;
+      if (effects.has("might")) {
+        const pulse = 8 + Math.sin(this.time / 200);
+        ctx.drawCircle(feet, pulse, MIGHT_FILL, MIGHT, 1);
+      }
       if (effects.has("haste")) {
         ctx.drawCircle(feet, 7, ex.Color.Transparent, HASTE, 1);
       }
       if (effects.has("slow")) {
         ctx.drawCircle(feet, 6, SLOW_FILL, SLOW, 1);
       }
-      if (effects.has("regen")) {
+      if (effects.has("regen") && !effects.has("might")) {
         ctx.drawCircle(feet, 8, REGEN_FILL, REGEN, 1);
       }
       if (effects.has("burn")) {
@@ -133,7 +141,7 @@ export class UnitActor extends ex.Actor {
       drawHealthBar(
         ctx,
         barWidth,
-        -14,
+        top,
         this.healthFraction,
         HEALTH_COLORS[this.relation],
         this.shield

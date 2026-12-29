@@ -1,3 +1,4 @@
+import { rewardBoss } from "./jungle";
 import {
   applyHit,
   attackHit,
@@ -18,6 +19,7 @@ import {
   MINION_AGGRO_RANGE,
   MINION_LEASH_RANGE,
   MINIONS,
+  MONSTERS,
   perTick,
   RECALL_TIME,
   RELIC,
@@ -55,7 +57,7 @@ import {
   unitAt,
 } from "./world";
 
-function moveDash(
+export function moveDash(
   state: GameState,
   map: MapData,
   unit: Mobile,
@@ -537,6 +539,18 @@ function rewardDeath(state: GameState, unit: Unit, events: SimEvent[]) {
         grantGold(killerChamp, stats.gold, unit.pos, events);
       }
       shareXp(state, unit, stats.xp, events, null);
+      break;
+    }
+    case "monster": {
+      const stats = MONSTERS[unit.monster];
+      if (killerChamp) {
+        killerChamp.creepScore++;
+        grantGold(killerChamp, stats.gold, unit.pos, events);
+        shareXp(state, unit, stats.xp, events, null);
+        if (unit.monster === "cyclops") {
+          rewardBoss(state, unit, killerChamp.team, events);
+        }
+      }
       break;
     }
     case "champion": {

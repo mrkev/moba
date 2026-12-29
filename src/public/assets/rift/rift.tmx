@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="64" height="64" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="55">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="64" height="64" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="65">
  <tileset firstgid="1" source="TilesetFloor.tsx"/>
  <tileset firstgid="573" source="TilesetNature.tsx"/>
  <tileset firstgid="1077" source="TilesetTowers.tsx"/>
@@ -337,6 +337,66 @@
   <object id="54" name="red fountain" type="fountain" x="976" y="40">
    <properties>
     <property name="team" value="red"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="55" type="camp" x="280" y="504">
+   <properties>
+    <property name="monster" value="slime"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="56" type="camp" x="504" y="280">
+   <properties>
+    <property name="monster" value="slime"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="57" type="camp" x="744" y="520">
+   <properties>
+    <property name="monster" value="slime"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="58" type="camp" x="520" y="744">
+   <properties>
+    <property name="monster" value="slime"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="59" type="camp" x="248" y="600">
+   <properties>
+    <property name="monster" value="bear"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="60" type="camp" x="600" y="248">
+   <properties>
+    <property name="monster" value="bear"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="61" type="camp" x="776" y="424">
+   <properties>
+    <property name="monster" value="bear"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="62" type="camp" x="424" y="776">
+   <properties>
+    <property name="monster" value="bear"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="63" type="camp" x="392" y="216">
+   <properties>
+    <property name="monster" value="cyclops"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="64" type="camp" x="632" y="808">
+   <properties>
+    <property name="monster" value="cyclops"/>
    </properties>
    <point/>
   </object>

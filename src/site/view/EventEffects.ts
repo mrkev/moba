@@ -267,6 +267,17 @@ export class EventEffects {
             );
           }
           break;
+        case "bossKilled":
+          add(blastFx("slam", event.pos, 30));
+          this.scene.camera.shake(3, 3, 250);
+          sound("collapse");
+          this.announce(
+            event.team === team
+              ? "Your team defeated the cyclops! More damage for 90 seconds"
+              : "The enemy team defeated the cyclops",
+            event.team === team ? "good" : "bad"
+          );
+          break;
         case "victory":
           sound(event.team === team ? "victory" : "defeat");
           break;
@@ -278,7 +289,8 @@ export class EventEffects {
       if (pending.age >= NUMBER_MS) {
         this.numbers.delete(key);
         const amount = Math.round(pending.amount);
-        if (amount > 0) {
+        // not for the trickle of healing over time
+        if (amount >= (key === "heal" ? 5 : 1)) {
           const spread = (Math.random() - 0.5) * 10;
           this.scene.add(
             new FloatingText(

@@ -60,6 +60,8 @@ export interface AttackStats {
 
 export type Effect =
   | { kind: "slow"; amount: number; until: number }
+  // from the jungle's boss: more damage, as a fraction, and some healing
+  | { kind: "might"; amount: number; until: number }
   | { kind: "haste"; moveSpeed: number; attackSpeed: number; until: number }
   // can't move, attack or cast
   | { kind: "stun"; until: number }
@@ -107,7 +109,7 @@ export interface Dash {
 
 interface UnitBase {
   id: EntityId;
-  team: Team;
+  team: Team | "neutral";
   pos: Vec;
   radius: number;
   hp: number;
@@ -158,6 +160,7 @@ export interface MatchStats {
 
 export interface Champion extends MobileUnit {
   kind: "champion";
+  team: Team;
   champion: ChampionName;
   playerId: PlayerId;
   // played by the computer
@@ -192,8 +195,30 @@ export interface Champion extends MobileUnit {
   lastHitChampionTick: number;
 }
 
+export type MonsterKind = "slime" | "bear" | "cyclops";
+
+// Lives in the jungle, and leaves everyone alone until attacked.
+export interface Monster extends MobileUnit {
+  kind: "monster";
+  team: "neutral";
+  monster: MonsterKind;
+  // index in GameState.camps
+  camp: number;
+  home: Vec;
+  // gave up on whoever attacked it
+  goingHome: boolean;
+}
+
+export interface Camp {
+  monster: MonsterKind;
+  pos: Vec;
+  // null while any of its monsters live
+  spawnTick: number | null;
+}
+
 export interface Minion extends MobileUnit {
   kind: "minion";
+  team: Team;
   minion: MinionType;
   lane: Lane;
   waypointIndex: number;
@@ -201,13 +226,14 @@ export interface Minion extends MobileUnit {
 
 export interface Structure extends UnitBase {
   kind: "structure";
+  team: Team;
   structure: "turret" | "nexus";
   tier: TurretTier | null;
   lane: Lane | null;
 }
 
-export type Unit = Champion | Minion | Structure;
-export type Mobile = Champion | Minion;
+export type Unit = Champion | Minion | Monster | Structure;
+export type Mobile = Champion | Minion | Monster;
 
 // How things look; the simulation only passes these along.
 export type ProjectileLook =
@@ -291,6 +317,7 @@ export interface GameState {
   projectiles: Projectile[];
   zones: Zone[];
   relics: Relic[];
+  camps: Camp[];
   nextWaveTick: number;
   // waypoints minions of a team walk through, per lane
   lanePaths: Record<Team, Partial<Record<Lane, Vec[]>>>;
@@ -365,4 +392,5 @@ export type SimEvent =
       team: Team;
       pos: Vec;
     }
+  | { type: "bossKilled"; team: Team; pos: Vec }
   | { type: "victory"; team: Team };

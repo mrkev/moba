@@ -1,4 +1,4 @@
-import { NEXUS, RELIC, TURRET, WAVES } from "./constants";
+import { MONSTERS, NEXUS, RELIC, TURRET, WAVES } from "./constants";
 import { lanesOf, MapData, StructurePlacement } from "./mapData";
 import {
   BotLevel,
@@ -84,6 +84,11 @@ export function createGame(map: MapData, players: PlayerSetup[]): GameState {
       pos: { ...pos },
       readyTick: RELIC.firstAt,
     })),
+    camps: map.camps.map(({ monster, pos }) => ({
+      monster,
+      pos: { ...pos },
+      spawnTick: MONSTERS[monster].firstAt,
+    })),
     nextWaveTick: WAVES.firstAt,
     lanePaths,
     fountains: {
@@ -93,9 +98,15 @@ export function createGame(map: MapData, players: PlayerSetup[]): GameState {
     winner: null,
   };
 
+  const { structureHealth, structureHealthPerPlayer } = map.rules;
+  const teamSize = Math.max(
+    1,
+    ...TEAMS.map((team) => players.filter((p) => p.team === team).length)
+  );
+  const health = structureHealth + structureHealthPerPlayer * (teamSize - 1);
   for (const placement of map.structures) {
     const stats = placement.structure === "nexus" ? NEXUS : TURRET;
-    const maxHp = stats.maxHp * map.rules.structureHealth;
+    const maxHp = stats.maxHp * health;
     const structure: Structure = {
       kind: "structure",
       id: state.nextId++,

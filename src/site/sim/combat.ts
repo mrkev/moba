@@ -354,13 +354,15 @@ export function tryAttack(
   }
   unit.attackCooldown = attack.interval;
   events.push({ type: "attack", sourceId: unit.id, targetId: target.id });
-  if (attack.projectileSpeed == null) {
+  const { team } = unit;
+  // monsters only fight up close
+  if (attack.projectileSpeed == null || team === "neutral") {
     attackHit(state, unit, target, damage, events);
   } else {
     state.projectiles.push({
       kind: "homing",
       id: newId(state),
-      team: unit.team,
+      team,
       sourceId: unit.id,
       pos: { ...unit.pos },
       speed: attack.projectileSpeed,
@@ -390,6 +392,7 @@ export function pickTarget(
     if (isChampionAggressor(state, target)) return 0;
     switch (target.kind) {
       case "minion":
+      case "monster":
         return 1;
       case "structure":
         return 2;
@@ -402,6 +405,10 @@ export function pickTarget(
   for (const target of state.units) {
     // cheap checks first; this runs for every unit, every tick
     if (target.team === unit.team) {
+      continue;
+    }
+    // fight back, but don't start anything with monsters
+    if (target.kind === "monster" && target.targetId !== unit.id) {
       continue;
     }
     const dist = edgeDistance(unit, target);

@@ -4,6 +4,7 @@ import {
   Emote,
   EMOTES,
   MinionType,
+  MonsterKind,
   Team,
   TurretTier,
 } from "../sim/types";
@@ -11,7 +12,13 @@ import { fxImages } from "./fx";
 import { DirectionalAnim, directionalAnims } from "./DirectionalAnim";
 
 // A character from the asset pack: a 4x7 sheet of 16px frames
-export class CharacterSprites {
+export interface UnitSprites {
+  readonly animWalk: DirectionalAnim;
+  readonly animIdle: DirectionalAnim;
+  readonly animAttack: DirectionalAnim;
+}
+
+export class CharacterSprites implements UnitSprites {
   readonly image: ex.ImageSource;
   readonly animWalk: DirectionalAnim;
   readonly animIdle: DirectionalAnim;
@@ -90,6 +97,58 @@ export const MINION_SPRITES: Record<
   },
 };
 
+const monsterImage = (name: string) =>
+  new ex.ImageSource(`assets/rift/Actor/Monsters/${name}.png`);
+
+const monsterImages: ex.ImageSource[] = [];
+
+// a 4x4 sheet of 16px frames, only walking
+function monsterSprites(name: string): UnitSprites {
+  const image = monsterImage(name);
+  monsterImages.push(image);
+  const sheet = ex.SpriteSheet.fromImageSource({
+    image,
+    grid: { rows: 4, columns: 4, spriteWidth: 16, spriteHeight: 16 },
+  });
+  const walk = directionalAnims(sheet, {
+    down: [0, 4, 8, 12],
+    up: [1, 5, 9, 13],
+    left: [2, 6, 10, 14],
+    right: [3, 7, 11, 15],
+  });
+  const idle = directionalAnims(sheet, {
+    down: [0],
+    up: [1],
+    left: [2],
+    right: [3],
+  });
+  return { animWalk: walk, animIdle: idle, animAttack: idle };
+}
+
+// one row of big frames, facing the same way wherever it goes
+function bossSprites(name: string, size: number): UnitSprites {
+  const row = (kind: string, columns: number) => {
+    const image = monsterImage(name + kind);
+    monsterImages.push(image);
+    const frames = Array.from({ length: columns }, (_, i) => i);
+    return directionalAnims(
+      ex.SpriteSheet.fromImageSource({
+        image,
+        grid: { rows: 1, columns, spriteWidth: size, spriteHeight: size },
+      }),
+      { down: frames, up: frames, left: frames, right: frames }
+    );
+  };
+  const idle = row("Idle", 5);
+  return { animWalk: row("Walk", 6), animIdle: idle, animAttack: idle };
+}
+
+export const MONSTER_SPRITES: Record<MonsterKind, UnitSprites> = {
+  slime: monsterSprites("Slime"),
+  bear: monsterSprites("Bear"),
+  cyclops: bossSprites("Cyclop", 50),
+};
+
 export const emoteSrc = (emote: Emote) => `assets/rift/Emote/${emote}.png`;
 
 export const emoteImages = Object.fromEntries(
@@ -134,6 +193,7 @@ export function relicSprite(): ex.Sprite {
 export const images: ex.ImageSource[] = [
   relicImage,
   ...fxImages,
+  ...monsterImages,
   ...Object.values(emoteImages),
   towersImage,
   ...Object.values(CHAMPION_SPRITES).map((s) => s.image),
