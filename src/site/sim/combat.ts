@@ -1,29 +1,255 @@
-import { CHAMPION_AGGRESSION_MEMORY } from "./constants";
-import { GameState, SimEvent, Unit } from "./types";
-import { normalize, sub } from "./vec";
+import { CHAMPION_AGGRESSION_MEMORY, TICK_RATE } from "./constants";
+import {
+  Champion,
+  Effect,
+  EntityId,
+  GameState,
+  Hit,
+  Mobile,
+  SimEvent,
+  Unit,
+} from "./types";
+import { add, distance, isZero, normalize, scale, sub, Vec } from "./vec";
 import { canAttack, edgeDistance, isAlive, isVulnerable, newId } from "./world";
+
+const KNOCKBACK_SPEED = 240;
+// how far away an attacker can be and still get stunned by a parry
+const PARRY_REACH = 70;
+// how much of the damage dealt to a marked target is added to the mark
+const MARK_SHARE = 0.4;
+
+export function getEffect<K extends Effect["kind"]>(
+  unit: Unit,
+  kind: K
+): Extract<Effect, { kind: K }> | null {
+  if (unit.kind === "structure") {
+    return null;
+  }
+  return (
+    (unit.effects.find((e) => e.kind === kind) as
+      | Extract<Effect, { kind: K }>
+      | undefined) ?? null
+  );
+}
+
+export function removeEffect(unit: Mobile, kind: Effect["kind"]) {
+  unit.effects = unit.effects.filter((e) => e.kind !== kind);
+}
+
+// replaces any effect of the same kind, except that a stun or shield never
+// gets worse
+export function addEffect(unit: Mobile, effect: Effect) {
+  const old = getEffect(unit, effect.kind);
+  if (old?.kind === "stun" && old.until > effect.until) {
+    return;
+  }
+  if (
+    old?.kind === "shield" &&
+    effect.kind === "shield" &&
+    old.amount > effect.amount
+  ) {
+    return;
+  }
+  removeEffect(unit, effect.kind);
+  unit.effects.push(effect);
+}
+
+export function heal(target: Champion, amount: number, events: SimEvent[]) {
+  if (target.dead) {
+    return;
+  }
+  const healed = Math.min(amount, target.maxHp - target.hp);
+  if (healed > 0) {
+    target.hp += healed;
+    target.stats.healing += healed;
+    events.push({ type: "heal", unitId: target.id, amount: healed });
+  }
+}
 
 export function applyDamage(
   state: GameState,
   source: Unit | null,
   target: Unit,
-  amount: number
+  amount: number,
+  events: SimEvent[],
+  overTime = false
 ) {
-  if (!isAlive(target)) {
+  if (!isAlive(target) || amount <= 0) {
     return;
   }
   if (target.kind === "structure" && !isVulnerable(state, target)) {
     return;
   }
-  target.hp = Math.max(0, target.hp - (amount * 100) / (100 + target.armor));
+
+  const parry = getEffect(target, "parry");
+  if (parry && !overTime && target.kind !== "structure") {
+    removeEffect(target, "parry");
+    events.push({ type: "block", unitId: target.id });
+    if (
+      source &&
+      source.kind !== "structure" &&
+      distance(source.pos, target.pos) <= PARRY_REACH
+    ) {
+      stun(state, source, parry.stun);
+    }
+    return;
+  }
+
+  const dealt = (amount * 100) / (100 + target.armor);
+  let left = dealt;
+  const shield = getEffect(target, "shield");
+  if (shield && target.kind !== "structure") {
+    const absorbed = Math.min(shield.amount, left);
+    shield.amount -= absorbed;
+    left -= absorbed;
+    if (shield.amount <= 0) {
+      removeEffect(target, "shield");
+    }
+  }
+  target.hp = Math.max(0, target.hp - left);
+  events.push({
+    type: "damage",
+    unitId: target.id,
+    sourceId: source?.id ?? null,
+    amount: dealt,
+  });
+
   if (source) {
     target.lastDamagedBy = source.id;
+    const mark = getEffect(target, "mark");
+    if (mark?.sourceId === source.id) {
+      mark.stored += dealt * MARK_SHARE;
+    }
+  }
+  if (source?.kind === "champion") {
+    source.stats.damage += dealt;
   }
   if (target.kind === "champion") {
+    target.stats.damageTaken += dealt;
     // taking damage interrupts recalling
     target.recallLeft = null;
     if (source?.kind === "champion") {
+      source.stats.championDamage += dealt;
       source.lastHitChampionTick = state.tick;
+    }
+  }
+}
+
+function stun(state: GameState, unit: Mobile, duration: number) {
+  addEffect(unit, { kind: "stun", until: state.tick + duration });
+  if (unit.dash && !unit.dash.forced) {
+    unit.dash = null;
+  }
+  if (unit.kind === "champion") {
+    unit.recallLeft = null;
+  }
+}
+
+// Everything an ability does to one enemy. `from` is where the hit came from,
+// for knockbacks.
+export function applyHit(
+  state: GameState,
+  source: Unit | null,
+  target: Mobile,
+  hit: Hit,
+  from: Vec,
+  events: SimEvent[]
+) {
+  if (!isAlive(target)) {
+    return;
+  }
+  // a parry stops all of it
+  const parried = hit.damage > 0 && getEffect(target, "parry") != null;
+  const doubled =
+    hit.execute != null && target.hp < target.maxHp * hit.execute;
+  applyDamage(state, source, target, hit.damage * (doubled ? 2 : 1), events);
+  if (parried || !isAlive(target)) {
+    return;
+  }
+  if (hit.slow) {
+    addEffect(target, {
+      kind: "slow",
+      amount: hit.slow.amount,
+      until: state.tick + hit.slow.duration,
+    });
+  }
+  if (hit.burn && source) {
+    addEffect(target, {
+      kind: "burn",
+      perSecond: hit.burn.perSecond,
+      sourceId: source.id,
+      until: state.tick + hit.burn.duration,
+    });
+  }
+  if (hit.stun) {
+    stun(state, target, hit.stun);
+  }
+  if (hit.knock) {
+    const away = sub(target.pos, from);
+    const dir = isZero(away) ? { x: 1, y: 0 } : normalize(away);
+    target.dash = {
+      to: add(target.pos, scale(dir, hit.knock)),
+      speed: KNOCKBACK_SPEED,
+      forced: true,
+      hit: null,
+      hitIds: [],
+      stopAtChampion: false,
+    };
+  }
+}
+
+// enemy champions and minions, for abilities
+export function enemiesWhere(
+  state: GameState,
+  team: Unit["team"],
+  matches: (unit: Mobile) => boolean
+): Mobile[] {
+  return state.units.filter(
+    (u): u is Mobile =>
+      u.kind !== "structure" && u.team !== team && isAlive(u) && matches(u)
+  );
+}
+
+// Burns, regeneration and marks going off. Before effects expire.
+export function tickEffects(state: GameState, events: SimEvent[]) {
+  const source = (id: EntityId) =>
+    state.units.find((u) => u.id === id) ?? null;
+  for (const unit of state.units) {
+    if (unit.kind === "structure" || !isAlive(unit)) {
+      continue;
+    }
+    for (const effect of [...unit.effects]) {
+      switch (effect.kind) {
+        case "burn":
+          applyDamage(
+            state,
+            source(effect.sourceId),
+            unit,
+            effect.perSecond / TICK_RATE,
+            events,
+            true
+          );
+          break;
+        case "regen":
+          if (unit.kind === "champion") {
+            heal(unit, effect.perSecond / TICK_RATE, events);
+          }
+          break;
+        case "mark":
+          if (effect.until <= state.tick) {
+            const by = source(effect.sourceId);
+            removeEffect(unit, "mark");
+            applyDamage(state, by, unit, effect.damage + effect.stored, events);
+            events.push({
+              type: "explosion",
+              pos: { ...unit.pos },
+              radius: 16,
+              team: by?.kind === "champion" ? by.team : "blue",
+              look: "mark",
+            });
+          }
+          break;
+      }
     }
   }
 }
@@ -48,13 +274,17 @@ export function tryAttack(
   ) {
     return false;
   }
+  let { damage } = attack;
   if (unit.kind !== "structure") {
     unit.facing = normalize(sub(target.pos, unit.pos));
+    damage += getEffect(unit, "empowered")?.damage ?? 0;
+    removeEffect(unit, "empowered");
+    removeEffect(unit, "stealth");
   }
   unit.attackCooldown = attack.interval;
   events.push({ type: "attack", sourceId: unit.id, targetId: target.id });
   if (attack.projectileSpeed == null) {
-    applyDamage(state, unit, target, attack.damage);
+    applyDamage(state, unit, target, damage, events);
   } else {
     state.projectiles.push({
       kind: "homing",
@@ -63,7 +293,7 @@ export function tryAttack(
       sourceId: unit.id,
       pos: { ...unit.pos },
       speed: attack.projectileSpeed,
-      damage: attack.damage,
+      damage,
       targetId: target.id,
     });
   }

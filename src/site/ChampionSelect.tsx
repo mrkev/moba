@@ -1,10 +1,10 @@
 import "./championSelect.css";
 import type { GameApp } from "./GameApp";
 import { Selection } from "./match";
-import { KITS } from "./sim/abilities";
+import { KITS } from "./sim/kits";
 import { CHAMPION_NAMES, ChampionDef, CHAMPIONS } from "./sim/constants";
 import { AbilitySlot, ChampionName, Team } from "./sim/types";
-import { ABILITY_ICONS } from "./view/hudText";
+import { ABILITY_ICONS } from "./view/abilityIcons";
 import { CHAMPION_FACESETS } from "./view/sprites";
 
 const STATS: { label: string; of: (def: ChampionDef) => number }[] = [
@@ -65,14 +65,17 @@ function Details({ champion }: { champion: ChampionName }) {
           </div>
         ))}
       </div>
-      <div className="select-abilities hud-dim">
+      <ul className="select-abilities">
         {Object.entries(KITS[champion]).map(([slot, ability]) => (
-          <span key={slot} title={ability.description}>
-            <i className={ABILITY_ICONS[slot as AbilitySlot]}></i>{" "}
-            {ability.name}
-          </span>
+          <li key={slot}>
+            <i className={ABILITY_ICONS[champion][slot as AbilitySlot]}></i>
+            <div>
+              <b>{ability.name}</b>{" "}
+              <span className="hud-dim">{ability.description}</span>
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }

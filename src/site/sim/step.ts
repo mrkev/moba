@@ -1,3 +1,5 @@
+import { botInput } from "./bot";
+import { tickEffects } from "./combat";
 import { MapData } from "./mapData";
 import { separateUnits } from "./movement";
 import { updateStats } from "./progression";
@@ -28,6 +30,7 @@ export function step(
     return events;
   }
 
+  tickEffects(state, events);
   for (const unit of state.units) {
     unit.attackCooldown = Math.max(0, unit.attackCooldown - 1);
     if (unit.kind !== "structure") {
@@ -58,7 +61,9 @@ export function step(
           state,
           map,
           unit,
-          inputs[unit.playerId] ?? NO_INPUT,
+          unit.bot
+            ? botInput(state, unit.playerId)
+            : (inputs[unit.playerId] ?? NO_INPUT),
           events
         );
         break;
@@ -72,7 +77,7 @@ export function step(
   }
 
   separateUnits(state, map);
-  updateProjectiles(state);
+  updateProjectiles(state, events);
   updateZones(state, events);
   updateRelics(state, events);
   resolveDeaths(state, events);

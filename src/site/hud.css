@@ -383,3 +383,48 @@
   transform: translateX(-50%);
   color: #ff8a8a;
 }
+
+.hud-announcement {
+  position: fixed;
+  top: 18%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 24px;
+  font-weight: bold;
+  text-shadow:
+    0 0 4px black,
+    0 2px 2px black;
+  pointer-events: none;
+  animation: hud-announcement 3.2s both;
+}
+
+.hud-announcement.good {
+  color: #8fd0ff;
+}
+
+.hud-announcement.bad {
+  color: #ff9a8a;
+}
+
+@keyframes hud-announcement {
+  0% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px), (max-height: 480px) {
+  .hud-announcement {
+    font-size: 17px;
+    top: 30%;
+  }
+}

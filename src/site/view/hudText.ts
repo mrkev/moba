@@ -1,13 +1,5 @@
 import { ITEMS, ItemStats } from "../sim/items";
-import { AbilitySlot, ItemId } from "../sim/types";
-
-// placeholder icons until there's art for these
-export const ABILITY_ICONS: Record<AbilitySlot, string> = {
-  q: "ri-focus-3-line",
-  w: "ri-megaphone-line",
-  e: "ri-run-line",
-  r: "ri-meteor-line",
-};
+import { ItemId } from "../sim/types";
 
 export const ITEM_ICONS: Record<ItemId, string> = {
   longSword: "ri-sword-line",

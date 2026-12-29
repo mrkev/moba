@@ -1,11 +1,15 @@
 import {
   applyDamage,
+  applyHit,
+  enemiesWhere,
+  getEffect,
+  heal,
   inAttackRange,
   isChampionAggressor,
   pickTarget,
   tryAttack,
 } from "./combat";
-import { addEffect, castAbility, levelAbility } from "./abilities";
+import { castAbility, levelAbility } from "./abilities";
 import {
   championKillXp,
   ECONOMY,
@@ -33,6 +37,7 @@ import {
   enemyOf,
   GameState,
   Minion,
+  Mobile,
   PlayerInput,
   SimEvent,
   Structure,
@@ -45,9 +50,54 @@ import {
   edgeDistance,
   getUnit,
   isAlive,
+  isHidden,
   spawnMinion,
   unitAt,
 } from "./world";
+
+function moveDash(
+  state: GameState,
+  map: MapData,
+  unit: Mobile,
+  events: SimEvent[]
+) {
+  const { dash } = unit;
+  if (dash == null) {
+    return;
+  }
+  const grid = navGrid(state, map);
+  const step = Math.min(distance(unit.pos, dash.to), perTick(dash.speed));
+  const next = grid.moveCircle(
+    unit.pos,
+    scale(normalize(sub(dash.to, unit.pos)), step),
+    unit.radius
+  );
+  const moved = distance(next, unit.pos);
+  const from = unit.pos;
+  unit.pos = next;
+  unit.moving = moved > 0 && !dash.forced;
+  // done once there, or when a wall stops it
+  if (moved < step * 0.5 || distance(unit.pos, dash.to) < 0.5) {
+    unit.dash = null;
+  }
+  const { hit } = dash;
+  if (hit) {
+    const touched = enemiesWhere(
+      state,
+      unit.team,
+      (u) =>
+        !dash.hitIds.includes(u.id) &&
+        distance(u.pos, unit.pos) <= u.radius + unit.radius + 4
+    );
+    for (const target of touched) {
+      dash.hitIds.push(target.id);
+      applyHit(state, unit, target, hit, from, events);
+      if (dash.stopAtChampion && target.kind === "champion") {
+        unit.dash = null;
+      }
+    }
+  }
+}
 
 export function updateChampion(
   state: GameState,
@@ -66,6 +116,7 @@ export function updateChampion(
       champ.facing = { x: 0, y: 1 };
       champ.order = { type: "idle" };
       champ.effects = [];
+      champ.dash = null;
     }
     // the dead can still shop
     for (const command of input.commands) {
@@ -94,7 +145,7 @@ export function updateChampion(
       case "smartClick": {
         champ.recallLeft = null;
         const target = unitAt(state, command.pos, 4);
-        if (target && target.team !== champ.team) {
+        if (target && target.team !== champ.team && !isHidden(target)) {
           champ.order = { type: "attack", targetId: target.id };
         } else {
           champ.order = { type: "move", to: { ...command.pos } };
@@ -124,7 +175,8 @@ export function updateChampion(
         if (
           state.rules.recall &&
           champ.dash == null &&
-          champ.recallLeft == null
+          champ.recallLeft == null &&
+          !getEffect(champ, "stun")
         ) {
           champ.recallLeft = RECALL_TIME;
           champ.order = { type: "idle" };
@@ -141,22 +193,12 @@ export function updateChampion(
   }
 
   if (champ.dash) {
-    const dash = champ.dash;
-    const grid = navGrid(state, map);
-    const toGo = distance(champ.pos, dash.to);
-    const step = Math.min(toGo, perTick(dash.speed));
-    const next = grid.moveCircle(
-      champ.pos,
-      scale(normalize(sub(dash.to, champ.pos)), step),
-      champ.radius
-    );
-    const moved = distance(next, champ.pos);
-    champ.pos = next;
-    champ.moving = moved > 0;
-    // done once there, or when a wall stops it
-    if (moved < step * 0.5 || distance(champ.pos, dash.to) < 0.5) {
-      champ.dash = null;
-    }
+    moveDash(state, map, champ, events);
+    return;
+  }
+  if (getEffect(champ, "stun")) {
+    champ.recallLeft = null;
+    stopMoving(champ);
     return;
   }
 
@@ -188,7 +230,12 @@ export function updateChampion(
     }
     case "attack": {
       const target = getUnit(state, order.targetId);
-      if (target == null || !isAlive(target) || target.team === champ.team) {
+      if (
+        target == null ||
+        !isAlive(target) ||
+        isHidden(target) ||
+        target.team === champ.team
+      ) {
         champ.order = { type: "idle" };
         stopMoving(champ);
         break;
@@ -221,6 +268,14 @@ export function updateMinion(
   minion: Minion,
   events: SimEvent[]
 ) {
+  if (minion.dash) {
+    moveDash(state, map, minion, events);
+    return;
+  }
+  if (getEffect(minion, "stun")) {
+    stopMoving(minion);
+    return;
+  }
   let target = getUnit(state, minion.targetId);
   if (
     target &&
@@ -302,8 +357,7 @@ export function updateStructure(
   }
 }
 
-export function updateProjectiles(state: GameState) {
-  const source = (id: number) => getUnit(state, id);
+export function updateProjectiles(state: GameState, events: SimEvent[]) {
   state.projectiles = state.projectiles.filter((p) => {
     const step = perTick(p.speed);
     if (p.kind === "homing") {
@@ -313,37 +367,45 @@ export function updateProjectiles(state: GameState) {
       }
       const d = distance(p.pos, target.pos);
       if (d <= step + target.radius) {
-        applyDamage(state, getUnit(state, p.sourceId), target, p.damage);
+        applyDamage(
+          state,
+          getUnit(state, p.sourceId),
+          target,
+          p.damage,
+          events
+        );
         return false;
       }
       p.pos = add(p.pos, scale(normalize(sub(target.pos, p.pos)), step));
       return true;
     }
 
+    const from = p.pos;
     p.pos = add(p.pos, scale(p.dir, step));
     p.distanceLeft -= step;
-    let hit = null;
-    let hitDist = Infinity;
-    for (const unit of state.units) {
-      if (unit.team === p.team || unit.kind === "structure" || !isAlive(unit)) {
-        continue;
+    const touched = enemiesWhere(
+      state,
+      p.team,
+      (u) =>
+        !p.hitIds.includes(u.id) &&
+        distance(u.pos, p.pos) <= u.radius + p.radius
+    ).sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos));
+    for (const target of touched) {
+      p.hitIds.push(target.id);
+      applyHit(
+        state,
+        getUnit(state, p.sourceId),
+        target,
+        p.hit,
+        from,
+        events
+      );
+      const goesOn =
+        p.pierce === "all" ||
+        (p.pierce === "minions" && target.kind !== "champion");
+      if (!goesOn) {
+        return false;
       }
-      const d = distance(unit.pos, p.pos);
-      if (d <= unit.radius + p.radius && d < hitDist) {
-        hit = unit;
-        hitDist = d;
-      }
-    }
-    if (hit) {
-      applyDamage(state, source(p.sourceId), hit, p.damage);
-      if (p.slow) {
-        addEffect(hit, {
-          kind: "slow",
-          amount: p.slow.amount,
-          until: state.tick + p.slow.duration,
-        });
-      }
-      return false;
     }
     return p.distanceLeft > 0;
   });
@@ -351,18 +413,46 @@ export function updateProjectiles(state: GameState) {
 
 export function updateZones(state: GameState, events: SimEvent[]) {
   state.zones = state.zones.filter((zone) => {
-    if (state.tick < zone.detonateTick) {
+    const source = getUnit(state, zone.sourceId);
+    if (zone.follow) {
+      if (source == null || !isAlive(source)) {
+        return false;
+      }
+      zone.pos = { ...source.pos };
+    }
+    const inside = () =>
+      enemiesWhere(
+        state,
+        zone.team,
+        (u) => distance(u.pos, zone.pos) <= zone.radius + u.radius
+      );
+    if (zone.trapFrom != null) {
+      if (state.tick >= zone.detonateTick) {
+        return false;
+      }
+      if (
+        state.tick < zone.trapFrom ||
+        !inside().some((u) => u.kind === "champion")
+      ) {
+        return true;
+      }
+    } else if (state.tick < zone.detonateTick) {
       return true;
     }
-    const source = getUnit(state, zone.sourceId);
-    for (const unit of state.units) {
-      if (
-        unit.team !== zone.team &&
-        unit.kind !== "structure" &&
-        isAlive(unit) &&
-        distance(unit.pos, zone.pos) <= zone.radius + unit.radius
-      ) {
-        applyDamage(state, source, unit, zone.damage);
+
+    for (const target of inside()) {
+      applyHit(state, source, target, zone.hit, zone.pos, events);
+    }
+    if (zone.heal > 0) {
+      for (const unit of state.units) {
+        if (
+          unit.kind === "champion" &&
+          unit.team === zone.team &&
+          isAlive(unit) &&
+          distance(unit.pos, zone.pos) <= zone.radius + unit.radius
+        ) {
+          heal(unit, zone.heal, events);
+        }
       }
     }
     events.push({
@@ -370,7 +460,13 @@ export function updateZones(state: GameState, events: SimEvent[]) {
       pos: { ...zone.pos },
       radius: zone.radius,
       team: zone.team,
+      look: zone.look,
     });
+    if (zone.repeat && zone.repeat.left > 0) {
+      zone.repeat.left--;
+      zone.detonateTick = state.tick + zone.repeat.interval;
+      return true;
+    }
     return false;
   });
 }
@@ -515,6 +611,14 @@ export function resolveDeaths(state: GameState, events: SimEvent[]) {
     }
     events.push({ type: "death", unitId: unit.id });
     rewardDeath(state, unit, events);
+    if (unit.kind === "structure") {
+      events.push({
+        type: "structureDestroyed",
+        structure: unit.structure,
+        team: unit.team,
+        pos: { ...unit.pos },
+      });
+    }
     if (unit.kind === "structure" && unit.structure === "nexus") {
       state.winner = enemyOf(unit.team);
       events.push({ type: "victory", team: state.winner });

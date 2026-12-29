@@ -11,8 +11,8 @@ const map = singleLaneMap();
 
 const start = (champions: [ChampionName, ChampionName]) =>
   createGame(map, [
-    { playerId: 0, team: "blue", champion: champions[0] },
-    { playerId: 1, team: "red", champion: champions[1] },
+    { playerId: 0, team: "blue", champion: champions[0], bot: null },
+    { playerId: 1, team: "red", champion: champions[1], bot: null },
   ]);
 
 test("minions only walk the lane there is", () => {

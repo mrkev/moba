@@ -1,4 +1,3 @@
-import { botInput } from "./sim/bot";
 import { TICK_MS } from "./sim/constants";
 import { PlayerSetup } from "./sim/game";
 import {
@@ -25,6 +24,7 @@ export function setup(champions: [ChampionName, ChampionName]): PlayerSetup[] {
     playerId,
     team: teamOf(playerId),
     champion,
+    bot: null,
   }));
 }
 
@@ -58,7 +58,6 @@ const MAX_FRAME_MS = 250;
 
 export class BotMatch implements Match {
   readonly playerId: PlayerId = 0;
-  private readonly botPlayerId: PlayerId = 1;
   private accumulator = 0;
   private move: Vec = { x: 0, y: 0 };
   // since the last tick
@@ -81,12 +80,11 @@ export class BotMatch implements Match {
     return due;
   }
 
-  nextInputs(state: GameState): TickInputs {
+  nextInputs(): TickInputs {
     const commands = this.commands;
     this.commands = [];
     return {
       [this.playerId]: { move: this.move, commands },
-      [this.botPlayerId]: botInput(state, this.botPlayerId),
     };
   }
 

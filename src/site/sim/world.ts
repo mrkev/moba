@@ -1,6 +1,7 @@
 import { CHAMPIONS, MINIONS } from "./constants";
 import { updateStats } from "./progression";
 import {
+  BotLevel,
   Champion,
   EntityId,
   GameState,
@@ -77,6 +78,13 @@ export function isVulnerable(state: GameState, s: Structure): boolean {
   }
 }
 
+// in stealth
+export function isHidden(unit: Unit): boolean {
+  return (
+    unit.kind !== "structure" && unit.effects.some((e) => e.kind === "stealth")
+  );
+}
+
 // whether `attacker` can currently attack `target`
 export function canAttack(
   state: GameState,
@@ -86,6 +94,7 @@ export function canAttack(
   return (
     target.team !== attacker.team &&
     isAlive(target) &&
+    !isHidden(target) &&
     (target.kind !== "structure" || isVulnerable(state, target))
   );
 }
@@ -119,7 +128,8 @@ export function spawnChampion(
   state: GameState,
   playerId: PlayerId,
   team: Team,
-  champion: Champion["champion"]
+  champion: Champion["champion"],
+  bot: BotLevel | null = null
 ): Champion {
   const def = CHAMPIONS[champion];
   const ability = () => ({ rank: 0, cooldown: 0 });
@@ -128,6 +138,7 @@ export function spawnChampion(
     id: newId(state),
     champion,
     playerId,
+    bot,
     team,
     pos: { ...state.fountains[team] },
     radius: def.radius,
@@ -160,6 +171,13 @@ export function spawnChampion(
     gold: state.rules.startGold,
     items: new Array(INVENTORY_SIZE).fill(null),
     dash: null,
+    stats: {
+      championDamage: 0,
+      damage: 0,
+      damageTaken: 0,
+      healing: 0,
+      gold: 0,
+    },
     recallLeft: null,
     dead: false,
     respawnIn: 0,
@@ -204,6 +222,7 @@ export function spawnMinion(
     path: [],
     pathGoal: null,
     repathIn: 0,
+    dash: null,
     waypointIndex: 0,
   };
   state.units.push(unit);

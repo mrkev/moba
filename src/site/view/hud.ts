@@ -1,4 +1,7 @@
-import { abilityDef, canCast, canLevelAbility, Targeting } from "../sim/abilities";
+import { abilityDef, canCast, canLevelAbility } from "../sim/abilities";
+import { ABILITY_ICONS } from "./abilityIcons";
+import { Announcement } from "./EventEffects";
+import { Targeting } from "../sim/kits";
 import { RECALL_TIME, TICK_RATE, xpToNextLevel } from "../sim/constants";
 import { canShop } from "../sim/progression";
 import {
@@ -15,6 +18,7 @@ import { championOf } from "../sim/world";
 
 export interface AbilityHud {
   slot: AbilitySlot;
+  icon: string;
   name: string;
   description: string;
   rank: number;
@@ -72,6 +76,7 @@ export interface HudState {
   // whole seconds
   gameTime: number;
   winner: Team | null;
+  announcement: Announcement | null;
   debug: boolean;
 }
 
@@ -92,7 +97,7 @@ function score(champ: Champion): ScoreHud {
 export function computeHud(
   state: GameState,
   playerId: PlayerId,
-  view: { debug: boolean; shopOpen: boolean }
+  view: { debug: boolean; shopOpen: boolean; announcement: Announcement | null }
 ): HudState | null {
   const champ = championOf(state, playerId);
   if (champ == null) {
@@ -124,6 +129,7 @@ export function computeHud(
       const { rank, cooldown } = champ.abilities[slot];
       return {
         slot,
+        icon: ABILITY_ICONS[champ.champion][slot],
         name: def.name,
         description: def.description,
         rank,
@@ -138,6 +144,7 @@ export function computeHud(
     items: [...champ.items],
     canShop: canShop(state, champ),
     shopOpen: view.shopOpen,
+    announcement: view.announcement,
     dead: champ.dead,
     respawnIn: Math.ceil(champ.respawnIn / TICK_RATE),
     recallProgress:

@@ -53,13 +53,13 @@ const CAVEGIRL: ChampionDef = {
   description: "Good at everything. Throws rocks from a comfortable distance.",
   radius: 6,
   moveSpeed: 60,
-  attackRange: 48,
+  attackRange: 50,
   projectileSpeed: 220,
   base: {
-    maxHp: 600,
+    maxHp: 660,
     maxMana: 300,
-    armor: 20,
-    attackDamage: 60,
+    armor: 26,
+    attackDamage: 64,
     abilityPower: 0,
     attackSpeed: 0.75,
     hpRegen: 1.5,
@@ -103,15 +103,15 @@ export const CHAMPIONS: Record<ChampionName, ChampionDef> = {
     "A sturdier thrower who has to get a little closer.",
     {
       attackRange: 40,
-      base: { maxHp: 680, armor: 26 },
-      perLevel: { maxHp: 98 },
+      base: { maxHp: 760, armor: 32 },
+      perLevel: { maxHp: 106 },
     }
   ),
   hunter: champion("Hunter", "Outranges everyone, but goes down fast.", {
-    attackRange: 62,
+    attackRange: 55,
     projectileSpeed: 260,
-    base: { maxHp: 520, armor: 16, attackDamage: 58 },
-    perLevel: { maxHp: 80, attackDamage: 4 },
+    base: { maxHp: 510, armor: 16, attackDamage: 50 },
+    perLevel: { maxHp: 80, attackDamage: 3 },
   }),
   knight: champion("Knight", "Slow and very hard to kill. Fights up close.", {
     ...MELEE,
@@ -142,19 +142,19 @@ export const CHAMPIONS: Record<ChampionName, ChampionDef> = {
     "Weak attacks, strong abilities, and the mana to keep casting.",
     {
       base: {
-        maxHp: 540,
-        maxMana: 420,
-        attackDamage: 48,
-        abilityPower: 30,
+        maxHp: 620,
+        maxMana: 480,
+        attackDamage: 50,
+        abilityPower: 35,
         manaRegen: 4,
       },
-      perLevel: { maxHp: 82, maxMana: 55, attackDamage: 2.5, abilityPower: 6 },
+      perLevel: { maxHp: 94, maxMana: 60, attackDamage: 2.5, abilityPower: 8 },
     }
   ),
   monk: champion("Monk", "Heals so quickly that small wounds don't matter.", {
     ...MELEE,
     moveSpeed: 63,
-    base: { maxHp: 740, armor: 33, attackDamage: 64, hpRegen: 7 },
+    base: { maxHp: 720, armor: 30, attackDamage: 60, hpRegen: 5 },
     perLevel: { maxHp: 104, armor: 4.5, hpRegen: 0.7 },
   }),
 };

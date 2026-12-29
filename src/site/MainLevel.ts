@@ -22,14 +22,11 @@ import { add, isZero, scale, Vec } from "./sim/vec";
 import {
   canAttack,
   championOf,
-  getUnit,
   isVulnerable,
   unitAt,
 } from "./sim/world";
 import { isTouch, onTouchChange } from "./touch";
 import {
-  ExplosionActor,
-  FloatingText,
   ProjectileActor,
   RelicActor,
   Relation,
@@ -40,6 +37,8 @@ import {
 import { AimOverlay } from "./view/aimOverlay";
 import { drawSimDebug } from "./view/debugDraw";
 import { computeHud, hudEqual, HudState } from "./view/hud";
+import { EventEffects } from "./view/EventEffects";
+import { Snowfall } from "./view/fx";
 import { Minimap, renderMapImage } from "./view/minimap";
 import { CHAMPION_SPRITES, MINION_SPRITES } from "./view/sprites";
 import { tiledMapData } from "./view/tiledMapData";
@@ -66,10 +65,6 @@ const ATTACK_TAP_MS = 150;
 const REPEAT_ATTACK_MS = 400;
 // how far from an enemy still counts as tapping it, in px
 const TAP_SLACK = 8;
-
-const GOLD_TEXT = ex.Color.fromHex("#ffd84a");
-const HEAL_TEXT = ex.Color.fromHex("#7dea7d");
-const LEVEL_TEXT = ex.Color.fromHex("#9ee7ff");
 
 // Runs the simulation on a fixed tick and renders its state.
 export class MainLevel extends ex.Scene {
@@ -99,6 +94,9 @@ export class MainLevel extends ex.Scene {
   >();
   private readonly projectileActors = new Map<EntityId, ProjectileActor>();
   private readonly zoneActors = new Map<EntityId, ZoneActor>();
+  private readonly effects = new EventEffects(this, (id) =>
+    this.unitActors.get(id)
+  );
   private relicActors: RelicActor[] = [];
   private hud: HudState | null = null;
   private readonly hudListeners = new Set<() => void>();
@@ -136,6 +134,9 @@ export class MainLevel extends ex.Scene {
     game.debug.tilemap.showColliderGeometry = false;
 
     this.add(this.aimOverlay);
+    if (CURRENT_MAP.snow) {
+      this.add(new Snowfall());
+    }
     this.fitCamera(game);
     onTouchChange(() => this.fitCamera(game));
     game.screen.events.on("resize", () => this.fitCamera(game));
@@ -221,6 +222,7 @@ export class MainLevel extends ex.Scene {
     this.unitActors.clear();
     this.projectileActors.clear();
     this.zoneActors.clear();
+    this.effects.reset();
     this.commands = [];
     this.lastAttackOrder = null;
     this.shopOpen = false;
@@ -495,6 +497,7 @@ export class MainLevel extends ex.Scene {
     const hud = computeHud(this.state, this.playerId, {
       debug: this.engine?.isDebug ?? false,
       shopOpen: this.shopOpen,
+      announcement: this.effects.announcement,
     });
     if (!hudEqual(hud, this.hud)) {
       this.hud = hud;
@@ -567,10 +570,11 @@ export class MainLevel extends ex.Scene {
       state.projectiles,
       this.projectileActors,
       (projectile) => new ProjectileActor(projectile),
-      (actor, projectile) => actor.sync(projectile)
+      (actor, projectile) => actor.sync(projectile, elapsed)
     );
     this.syncActors(
-      state.zones,
+      // enemy traps stay secret
+      state.zones.filter((z) => z.trapFrom == null || z.team === this.team),
       this.zoneActors,
       (zone) => new ZoneActor(zone),
       (actor, zone) => actor.sync(zone, state.tick)
@@ -578,42 +582,6 @@ export class MainLevel extends ex.Scene {
 
     this.relicActors.forEach((actor) => actor.sync(state.tick));
 
-    const own = championOf(state, this.playerId);
-    for (const event of events) {
-      switch (event.type) {
-        case "attack":
-        case "cast": {
-          const actor = this.unitActors.get(event.sourceId);
-          if (actor instanceof UnitActor) {
-            actor.playAttack();
-          }
-          if (event.type === "cast" && event.sourceId === own?.id) {
-            this.camera.shake(2, 2, 100);
-          }
-          break;
-        }
-        case "explosion":
-          this.add(new ExplosionActor(event.pos, event.radius, event.team));
-          this.camera.shake(3, 3, 150);
-          break;
-        case "gold":
-          if (event.unitId === own?.id) {
-            this.add(
-              new FloatingText(event.pos, `+${event.amount}`, GOLD_TEXT)
-            );
-          }
-          break;
-        case "relic":
-          this.add(new FloatingText(event.pos, "Healed!", HEAL_TEXT));
-          break;
-        case "levelUp": {
-          const unit = getUnit(state, event.unitId);
-          if (unit && event.unitId === own?.id) {
-            this.add(new FloatingText(unit.pos, "Level up!", LEVEL_TEXT));
-          }
-          break;
-        }
-      }
-    }
+    this.effects.update(state, events, elapsed, this.playerId);
   }
 }

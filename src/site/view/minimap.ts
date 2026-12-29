@@ -1,7 +1,7 @@
 import { TiledResource } from "@excaliburjs/plugin-tiled";
 import * as ex from "excalibur";
 import { GameState, PlayerId, Team } from "../sim/types";
-import { isVulnerable } from "../sim/world";
+import { championOf, isHidden, isVulnerable } from "../sim/world";
 
 const TEAM_COLORS: Record<Team, string> = {
   blue: "#4aa3ff",
@@ -92,7 +92,12 @@ export class Minimap {
     ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    const team = championOf(state, playerId)?.team;
     for (const zone of state.zones) {
+      // enemy traps stay secret
+      if (zone.trapFrom != null && zone.team !== team) {
+        continue;
+      }
       ctx.strokeStyle = TEAM_COLORS[zone.team];
       ctx.beginPath();
       ctx.arc(px(zone.pos.x), py(zone.pos.y), zone.radius * sx, 0, Math.PI * 2);
@@ -133,7 +138,12 @@ export class Minimap {
 
     // champions on top, yourself last
     const champions = state.units
-      .filter((u) => u.kind === "champion" && !u.dead)
+      .filter(
+        (u) =>
+          u.kind === "champion" &&
+          !u.dead &&
+          !(u.team !== team && isHidden(u))
+      )
       .sort((a, b) =>
         a.kind === "champion" && a.playerId === playerId
           ? 1

@@ -1,10 +1,13 @@
 import { canCast, canLevelAbility, abilityDef } from "./abilities";
 import { FOUNTAIN_RADIUS } from "./constants";
 import { ITEMS } from "./items";
+import { BotUse } from "./kits";
 import { canShop } from "./progression";
 import {
   AbilitySlot,
+  BotLevel,
   Champion,
+  ChampionName,
   Command,
   GameState,
   ItemId,
@@ -16,19 +19,59 @@ import {
   Unit,
 } from "./types";
 import { add, distance, normalize, scale, sub, Vec } from "./vec";
-import { championOf, edgeDistance, isAlive, isVulnerable } from "./world";
+import {
+  championOf,
+  edgeDistance,
+  isAlive,
+  isHidden,
+  isVulnerable,
+} from "./world";
 
 const LEVEL_ORDER: AbilitySlot[] = ["r", "q", "e", "w"];
-const BUILD: ItemId[] = [
+const CAST_ORDER: AbilitySlot[] = ["r", "q", "w", "e"];
+
+const FIGHTER: ItemId[] = [
+  "longSword",
+  "clothArmor",
+  "bfSword",
+  "chainVest",
+  "giantsBelt",
+  "dagger",
+];
+const TANK: ItemId[] = [
+  "clothArmor",
+  "rubyCrystal",
+  "chainVest",
+  "giantsBelt",
+  "bfSword",
+  "chainVest",
+];
+const SHOOTER: ItemId[] = [
   "longSword",
   "dagger",
-  "clothArmor",
+  "bfSword",
   "bfSword",
   "rubyCrystal",
   "chainVest",
 ];
-// decide this often, in ticks
-const THINK_INTERVAL = 6;
+const CASTER: ItemId[] = [
+  "amplifyingTome",
+  "sapphireCrystal",
+  "largeRod",
+  "largeRod",
+  "rubyCrystal",
+  "chainVest",
+];
+const BUILDS: Record<ChampionName, ItemId[]> = {
+  cavegirl2: SHOOTER,
+  caveman2: FIGHTER,
+  hunter: SHOOTER,
+  knight: TANK,
+  samurai: FIGHTER,
+  ninja: FIGHTER,
+  sorcerer: CASTER,
+  monk: TANK,
+};
 
 const NO_INPUT = (): PlayerInput => ({ move: { x: 0, y: 0 }, commands: [] });
 
@@ -132,19 +175,83 @@ function attackCommand(champ: Champion, target: Unit): Command | null {
   return { type: "smartClick", pos: target.pos };
 }
 
+interface Skill {
+  // ticks between decisions
+  think: number;
+  // how much stronger than the enemy it wants to be before fighting
+  nerve: number;
+  // how far it looks for a fight, past its attack range
+  reach: number;
+  // uses abilities one decision out of this many
+  castEvery: number;
+  // aims where enemies will be, uses abilities on minions, and keeps its
+  // distance as a ranged champion
+  clever: boolean;
+}
+
+const SKILLS: Record<BotLevel, Skill> = {
+  easy: { think: 24, nerve: 1.3, reach: 20, castEvery: 5, clever: false },
+  normal: { think: 9, nerve: 0.95, reach: 50, castEvery: 2, clever: false },
+  hard: { think: 4, nerve: 0.8, reach: 80, castEvery: 1, clever: true },
+};
+
+// how far a fight reaches
+const FIGHT_RADIUS = 110;
+
+function strength(champ: Champion): number {
+  const ready = Object.values(champ.abilities).filter(
+    (a) => a.rank > 0 && a.cooldown === 0
+  ).length;
+  return champ.hp * (1 + champ.level * 0.12) * (1 + ready * 0.12);
+}
+
+// our side's strength over theirs around a champion
+function advantage(state: GameState, champ: Champion): number {
+  let ours = 0;
+  let theirs = 0;
+  for (const unit of state.units) {
+    if (
+      unit.kind === "champion" &&
+      isAlive(unit) &&
+      !(unit.team !== champ.team && isHidden(unit)) &&
+      distance(unit.pos, champ.pos) <= FIGHT_RADIUS
+    ) {
+      if (unit.team === champ.team) ours += strength(unit);
+      else theirs += strength(unit);
+    }
+  }
+  return theirs === 0 ? Infinity : ours / theirs;
+}
+
+const DEFAULT_LANES: Lane[] = ["mid", "top", "bot"];
+
+// teammates spread over the lanes there are
+function laneOf(state: GameState, champ: Champion): Lane {
+  const team = state.units.filter(
+    (u): u is Champion => u.kind === "champion" && u.team === champ.team
+  );
+  const lanes = DEFAULT_LANES.filter((l) => state.lanePaths[champ.team][l]);
+  return lanes[team.indexOf(champ) % lanes.length];
+}
+
 // Plays a champion: farms and fights in a lane, respects turrets, retreats
 // when hurt, levels abilities and shops. Produces the same input a player
 // would, so it's deterministic and runs in step like any other player.
 export function botInput(
   state: GameState,
   playerId: PlayerId,
-  lane: Lane = "mid"
+  level?: BotLevel
 ): PlayerInput {
   const input = NO_INPUT();
   const champ = championOf(state, playerId);
-  if (champ == null || (state.tick + playerId) % THINK_INTERVAL !== 0) {
+  if (champ == null) {
     return input;
   }
+  const skill = SKILLS[level ?? champ.bot ?? "normal"];
+  if ((state.tick + playerId) % skill.think !== 0) {
+    return input;
+  }
+  const lane = laneOf(state, champ);
   const commands = input.commands;
 
   const toLevel = LEVEL_ORDER.find((slot) => canLevelAbility(champ, slot));
@@ -153,14 +260,15 @@ export function botInput(
   }
 
   if (canShop(state, champ) && champ.items.includes(null)) {
+    const build = BUILDS[champ.champion];
     const owned = champ.items.filter((i) => i != null);
-    const next = BUILD.find(
+    const next = build.find(
       (item) =>
         owned.filter((i) => i === item).length <
-          BUILD.filter((i) => i === item).length &&
-        ITEMS[item].cost <= champ.gold
+        build.filter((i) => i === item).length
     );
-    if (next) {
+    // saves up for what's next
+    if (next && ITEMS[next].cost <= champ.gold) {
       commands.push({ type: "buy", item: next });
     }
   }
@@ -172,16 +280,59 @@ export function botInput(
   const fountain = state.fountains[champ.team];
   const atFountain = distance(champ.pos, fountain) <= FOUNTAIN_RADIUS;
   const enemies = state.units.filter(
-    (u) => u.team !== champ.team && isAlive(u)
+    (u) => u.team !== champ.team && isAlive(u) && !isHidden(u)
   );
-  const nearbyEnemyChampion = enemies.find(
-    (u) => u.kind === "champion" && distance(u.pos, champ.pos) < 100
-  );
+  const nearbyEnemyChampion =
+    enemies
+      .filter(
+        (u): u is Champion =>
+          u.kind === "champion" && distance(u.pos, champ.pos) < FIGHT_RADIUS
+      )
+      .sort((a, b) => a.hp - b.hp)[0] ?? null;
+
+  const mayCast =
+    Math.floor((state.tick + playerId) / skill.think) % skill.castEvery === 0;
+  const cast = (slot: AbilitySlot, target: Vec) => {
+    commands.push({ type: "cast", slot, target: { ...target } });
+  };
+  const ready = (use: BotUse) =>
+    mayCast
+      ? CAST_ORDER.filter(
+          (slot) =>
+            canCast(champ, slot) && abilityDef(champ, slot).bot === use
+        )
+      : [];
+  const go = (to: Vec) => {
+    const move = moveCommand(champ, to);
+    if (move) commands.push(move);
+  };
+  const flee = (to: Vec) => {
+    if (
+      nearbyEnemyChampion &&
+      distance(nearbyEnemyChampion.pos, champ.pos) < 70
+    ) {
+      const slot = ready("escape")[0] ?? ready("chase")[0];
+      if (slot) {
+        const { range } = abilityDef(champ, slot);
+        cast(slot, add(champ.pos, scale(normalize(sub(to, champ.pos)), range)));
+        return;
+      }
+    }
+    go(to);
+  };
+
+  if (champ.hp < champ.maxHp * 0.65) {
+    const slot = ready("sustain")[0];
+    if (slot) cast(slot, champ.pos);
+  }
 
   // heal up before heading back out
-  if (state.rules.fountainHeals && atFountain && champ.hp < champ.maxHp * 0.9) {
-    const stay = moveCommand(champ, champ.pos);
-    if (stay) commands.push(stay);
+  if (
+    state.rules.fountainHeals &&
+    atFountain &&
+    champ.hp < champ.maxHp * 0.9
+  ) {
+    go(champ.pos);
     return input;
   }
   // nowhere to go to heal: get a relic if there is one, or stay out of reach
@@ -199,8 +350,7 @@ export function botInput(
         ? fountain
         : null);
     if (refuge) {
-      const flee = moveCommand(champ, refuge);
-      if (flee) commands.push(flee);
+      flee(refuge);
       return input;
     }
   }
@@ -208,8 +358,7 @@ export function botInput(
     if (nearbyEnemyChampion == null && !dangerous(state, champ, champ.pos)) {
       commands.push({ type: "recall" });
     } else {
-      const flee = moveCommand(champ, fountain);
-      if (flee) commands.push(flee);
+      flee(fountain);
     }
     return input;
   }
@@ -219,50 +368,93 @@ export function botInput(
   ).length;
   // a turret is free to shoot us here, or a wave is on us: back off
   if (dangerous(state, champ, champ.pos)) {
-    const away = moveCommand(champ, safeSpot(state, champ, champ.pos));
-    if (away) commands.push(away);
+    go(safeSpot(state, champ, champ.pos));
     return input;
   }
-  if (minionsOnUs >= 2) {
-    const home = state.fountains[champ.team];
-    const back = add(champ.pos, scale(normalize(sub(home, champ.pos)), 48));
-    const away = moveCommand(champ, safeSpot(state, champ, back));
-    if (away) commands.push(away);
-    return input;
-  }
-
-  const cast = (slot: AbilitySlot, target: Vec) => {
-    if (canCast(champ, slot)) {
-      commands.push({ type: "cast", slot, target });
-    }
-  };
 
   // Fight champions that wander close, unless it means diving a turret or
   // pulling a wave of minions onto us (worth it for a likely kill).
+  const range = champ.attack!.range;
   const enemyMinionsNear = (pos: Vec) =>
-    enemies.filter((u) => u.kind === "minion" && distance(u.pos, pos) < 70)
+    enemies.filter((u) => u.kind === "minion" && distance(u.pos, pos) < 60)
       .length;
-  const enemyChampion = enemies.find(
-    (u): u is Champion =>
-      u.kind === "champion" &&
-      edgeDistance(champ, u) <= champ.attack!.range + 40 &&
-      !dangerous(state, champ, attackSpot(champ, u)) &&
-      (enemyMinionsNear(attackSpot(champ, u)) <=
-        (state.rules.recall ? 2 : 4) || u.hp < u.maxHp * 0.3)
-  );
-  if (enemyChampion) {
-    const dist = distance(champ.pos, enemyChampion.pos);
-    if (dist <= abilityDef(champ, "q").range) cast("q", enemyChampion.pos);
-    if (dist <= abilityDef(champ, "r").range) cast("r", enemyChampion.pos);
-    cast("w", champ.pos);
-    const attack = attackCommand(champ, enemyChampion);
+  const odds = advantage(state, champ);
+  const worthIt = (u: Champion) =>
+    u.hp < u.maxHp * 0.3 ||
+    (odds >= skill.nerve &&
+      enemyMinionsNear(attackSpot(champ, u)) <= (state.rules.recall ? 3 : 5));
+  const opponent = enemies
+    .filter(
+      (u): u is Champion =>
+        u.kind === "champion" &&
+        edgeDistance(champ, u) <= range + skill.reach &&
+        !dangerous(state, champ, attackSpot(champ, u)) &&
+        worthIt(u)
+    )
+    .sort((a, b) => a.hp - b.hp)[0];
+  // poke from where we are even when it's not worth going in
+  const castTarget = opponent ?? nearbyEnemyChampion;
+  if (castTarget) {
+    const dist = distance(champ.pos, castTarget.pos);
+    const lead = skill.clever && castTarget.moving ? dist * 0.2 : 0;
+    const aim = add(castTarget.pos, scale(castTarget.facing, lead));
+    for (const slot of ready("hit")) {
+      const def = abilityDef(champ, slot);
+      const isUltimate = slot === "r";
+      if (
+        dist <= (def.botRange ?? def.range) &&
+        // ultimates are for fights
+        (!isUltimate || (opponent && opponent.hp < opponent.maxHp * 0.75))
+      ) {
+        cast(slot, aim);
+        break;
+      }
+    }
+  }
+  if (opponent) {
+    const gap = edgeDistance(champ, opponent) - range;
+    if (gap <= 10) {
+      for (const slot of ready("buff")) cast(slot, champ.pos);
+    } else {
+      const slot = ready("chase").find(
+        (s) => gap <= abilityDef(champ, s).range
+      );
+      if (slot) {
+        cast(slot, opponent.pos);
+        return input;
+      }
+    }
+    // step back between attacks
+    const tooClose =
+      skill.clever &&
+      range > 30 &&
+      champ.attackCooldown > 12 &&
+      edgeDistance(champ, opponent) < range * 0.6;
+    if (tooClose) {
+      const away = normalize(sub(champ.pos, opponent.pos));
+      go(add(champ.pos, scale(away, 24)));
+      return input;
+    }
+    const attack = attackCommand(champ, opponent);
     if (attack) commands.push(attack);
+    return input;
+  }
+
+  const outmatched =
+    nearbyEnemyChampion != null &&
+    odds < skill.nerve * 0.7 &&
+    distance(nearbyEnemyChampion.pos, champ.pos) < 80;
+  if (minionsOnUs >= 3 || outmatched) {
+    const back = add(champ.pos, scale(normalize(sub(fountain, champ.pos)), 48));
+    const to = safeSpot(state, champ, back);
+    if (outmatched) flee(to);
+    else go(to);
     return input;
   }
 
   // farm: lowest health minion first, then structures our minions are on
   const reachable = (u: Unit) =>
-    edgeDistance(champ, u) <= champ.attack!.range + 60 &&
+    edgeDistance(champ, u) <= range + 60 &&
     !dangerous(state, champ, attackSpot(champ, u));
   const minion = enemies
     .filter((u) => u.kind === "minion" && reachable(u))
@@ -271,15 +463,30 @@ export function botInput(
     (u): u is Structure =>
       u.kind === "structure" && isVulnerable(state, u) && reachable(u)
   );
-  const target = minion ?? structure;
+  // nobody around to defend it: go for the structure
+  const target =
+    structure && nearbyEnemyChampion == null
+      ? structure
+      : (minion ?? structure);
   if (target) {
+    if (
+      skill.clever &&
+      target.kind === "minion" &&
+      champ.mana > champ.maxMana * 0.6 &&
+      enemyMinionsNear(target.pos) >= 3
+    ) {
+      const slot = ready("hit").find(
+        (s) =>
+          s !== "r" &&
+          distance(target.pos, champ.pos) <= abilityDef(champ, s).range
+      );
+      if (slot) cast(slot, target.pos);
+    }
     const attack = attackCommand(champ, target);
     if (attack) commands.push(attack);
     return input;
   }
 
-  const front = safeSpot(state, champ, laneFront(state, champ, lane));
-  const move = moveCommand(champ, front);
-  if (move) commands.push(move);
+  go(safeSpot(state, champ, laneFront(state, champ, lane)));
   return input;
 }

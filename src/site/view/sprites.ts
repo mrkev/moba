@@ -1,5 +1,6 @@
 import * as ex from "excalibur";
 import { ChampionName, MinionType, Team, TurretTier } from "../sim/types";
+import { fxImages } from "./fx";
 import { DirectionalAnim, directionalAnims } from "./DirectionalAnim";
 
 // A character from the asset pack: a 4x7 sheet of 16px frames
@@ -119,6 +120,7 @@ export function relicSprite(): ex.Sprite {
 
 export const images: ex.ImageSource[] = [
   relicImage,
+  ...fxImages,
   towersImage,
   ...Object.values(CHAMPION_SPRITES).map((s) => s.image),
   ...Object.values(MINION_SPRITES).flatMap((byType) =>

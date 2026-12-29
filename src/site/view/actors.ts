@@ -1,11 +1,12 @@
 import * as ex from "excalibur";
 import { RECALL_TIME } from "../sim/constants";
-import { Mobile, Projectile, Relic, Structure, Team, Zone } from "../sim/types";
+import { Effect, Mobile, Projectile, Relic, Structure, Team, Zone, ZoneLook } from "../sim/types";
 import {
   cloneDirectionalAnim,
   DirectionalAnim,
   dirOf,
 } from "./DirectionalAnim";
+import { angleOf, projectileGraphic } from "./fx";
 import { CharacterSprites, relicSprite, structureSprite } from "./sprites";
 
 export type Relation = "self" | "ally" | "enemy";
@@ -23,6 +24,14 @@ const RECALL = ex.Color.fromRGB(120, 160, 255, 0.8);
 const RECALL_FILL = ex.Color.fromRGB(120, 160, 255, 0.2);
 const RELIC_GLOW = ex.Color.fromHex("#5ad65a");
 const RELIC_FILL = ex.Color.fromRGB(90, 214, 90, 0.3);
+const REGEN = ex.Color.fromHex("#5ad65a");
+const REGEN_FILL = ex.Color.fromRGB(90, 214, 90, 0.25);
+const BURN = ex.Color.fromHex("#ff8a2a");
+const BURN_FILL = ex.Color.fromRGB(255, 120, 30, 0.35);
+const MARK = ex.Color.fromHex("#a04ad0");
+const SHIELD = ex.Color.fromHex("#9fe0ff");
+// how long a unit blinks when hit, in ms
+const FLASH_TIME = 70;
 const INVULNERABLE = ex.Color.fromHex("#9a9a9a");
 
 // Draws a health bar centered above the actor, in its local space.
@@ -31,11 +40,18 @@ function drawHealthBar(
   width: number,
   y: number,
   fraction: number,
-  color: ex.Color
+  color: ex.Color,
+  // on top of health, as a fraction of the maximum
+  shield = 0
 ) {
   const left = -width / 2;
   ctx.drawRectangle(ex.vec(left - 1, y - 1), width + 2, 4, HEALTH_BG);
   ctx.drawRectangle(ex.vec(left, y), width * fraction, 2, color);
+  if (shield > 0) {
+    const size = Math.min(shield, 1) * width;
+    const from = Math.min(width * fraction, width - size);
+    ctx.drawRectangle(ex.vec(left + from, y), size, 2, SHIELD);
+  }
 }
 
 // How long the attack pose shows after an attack, in ms
@@ -50,8 +66,10 @@ export class UnitActor extends ex.Actor {
   };
   private attackPoseLeft = 0;
   private healthFraction = 1;
-  private hasted = false;
-  private slowed = false;
+  private effects = new Set<Effect["kind"]>();
+  private shield = 0;
+  private flashLeft = 0;
+  private time = 0;
   // 0 to 1 while recalling
   private recall: number | null = null;
 
@@ -79,11 +97,22 @@ export class UnitActor extends ex.Actor {
       ctx.save();
       ctx.scale(1 / this.scale.x, 1 / this.scale.y);
       const feet = ex.vec(0, 6);
-      if (this.hasted) {
+      const { effects } = this;
+      if (effects.has("haste")) {
         ctx.drawCircle(feet, 7, ex.Color.Transparent, HASTE, 1);
       }
-      if (this.slowed) {
+      if (effects.has("slow")) {
         ctx.drawCircle(feet, 6, SLOW_FILL, SLOW, 1);
+      }
+      if (effects.has("regen")) {
+        ctx.drawCircle(feet, 8, REGEN_FILL, REGEN, 1);
+      }
+      if (effects.has("burn")) {
+        ctx.drawCircle(feet, 6, BURN_FILL, BURN, 1);
+      }
+      if (effects.has("mark")) {
+        const pulse = 9 + Math.sin(this.time / 80) * 2;
+        ctx.drawCircle(feet, pulse, ex.Color.Transparent, MARK, 1.5);
       }
       if (this.recall != null) {
         ctx.drawCircle(feet, 10, RECALL_FILL, RECALL, 1);
@@ -100,10 +129,35 @@ export class UnitActor extends ex.Actor {
         barWidth,
         -14,
         this.healthFraction,
-        HEALTH_COLORS[this.relation]
+        HEALTH_COLORS[this.relation],
+        this.shield
       );
+      const { effects } = this;
+      if (effects.has("shield") || effects.has("parry")) {
+        const color = effects.has("parry") ? HASTE : SHIELD;
+        ctx.drawCircle(ex.vec(0, 0), 11, ex.Color.Transparent, color, 1.5);
+      }
+      if (effects.has("empowered")) {
+        ctx.drawCircle(ex.vec(9, -7), 1.5, HASTE);
+      }
+      if (effects.has("stun")) {
+        // stars going around the head
+        for (let i = 0; i < 3; i++) {
+          const angle = this.time / 160 + (i * Math.PI * 2) / 3;
+          ctx.drawCircle(
+            ex.vec(Math.cos(angle) * 7, -9 + Math.sin(angle) * 2),
+            1.2,
+            HASTE
+          );
+        }
+      }
       ctx.restore();
     };
+  }
+
+  // when hit
+  flash() {
+    this.flashLeft = FLASH_TIME;
   }
 
   playAttack() {
@@ -113,9 +167,16 @@ export class UnitActor extends ex.Actor {
   sync(unit: Mobile, elapsed: number) {
     this.pos = ex.vec(unit.pos.x, unit.pos.y);
     this.healthFraction = unit.hp / unit.maxHp;
-    this.graphics.isVisible = !(unit.kind === "champion" && unit.dead);
-    this.hasted = unit.effects.some((e) => e.kind === "haste");
-    this.slowed = unit.effects.some((e) => e.kind === "slow");
+    this.time += elapsed;
+    this.effects = new Set(unit.effects.map((e) => e.kind));
+    const shield = unit.effects.find((e) => e.kind === "shield");
+    this.shield = shield ? shield.amount / unit.maxHp : 0;
+    const hidden = this.effects.has("stealth");
+    this.graphics.isVisible =
+      !(unit.kind === "champion" && unit.dead) &&
+      !(hidden && this.relation === "enemy");
+    this.flashLeft -= elapsed;
+    this.graphics.opacity = hidden ? 0.45 : this.flashLeft > 0 ? 0.55 : 1;
     this.recall =
       unit.kind === "champion" && unit.recallLeft != null
         ? 1 - unit.recallLeft / RECALL_TIME
@@ -173,6 +234,10 @@ export class StructureActor extends ex.Actor {
     };
   }
 
+  flash() {
+    // too big and hit too often for that
+  }
+
   sync(structure: Structure, vulnerable: boolean) {
     this.healthFraction = structure.hp / structure.maxHp;
     this.vulnerable = vulnerable;
@@ -185,32 +250,51 @@ const PROJECTILE_COLORS: Record<Team, ex.Color> = {
 };
 
 export class ProjectileActor extends ex.Actor {
+  private readonly spin: boolean = false;
+
   constructor(projectile: Projectile) {
-    const size = projectile.kind === "skillshot" ? 4 : 2;
+    const homing = projectile.kind === "homing";
     super({
       pos: ex.vec(projectile.pos.x, projectile.pos.y),
-      width: size,
-      height: size,
-      color:
-        projectile.kind === "skillshot"
-          ? ex.Color.Yellow
-          : PROJECTILE_COLORS[projectile.team],
+      ...(homing && {
+        width: 2,
+        height: 2,
+        color: PROJECTILE_COLORS[projectile.team],
+      }),
       collisionType: ex.CollisionType.PreventCollision,
       z: 20,
     });
+    if (!homing) {
+      const { graphic, scale, spin } = projectileGraphic(projectile.look);
+      this.graphics.use(graphic);
+      this.scale = ex.vec(scale, scale);
+      this.rotation = angleOf(projectile.dir);
+      this.spin = spin;
+    }
   }
 
-  sync(projectile: Projectile) {
+  sync(projectile: Projectile, elapsed: number) {
     this.pos = ex.vec(projectile.pos.x, projectile.pos.y);
+    if (this.spin) {
+      this.rotation += elapsed / 40;
+    }
   }
 }
 
+const TRAP = ex.Color.fromHex("#4a4038");
 const ZONE_COLORS: Record<Team, ex.Color> = {
   blue: ex.Color.fromHex("#4aa3ff"),
   red: ex.Color.fromHex("#ff6a3a"),
 };
 
-// A telegraphed area about to go off: an outline that fills as it nears.
+const ZONE_LOOKS: Partial<Record<ZoneLook, [number, number, number]>> = {
+  ice: [120, 200, 240],
+  healing: [90, 214, 90],
+  lightning: [250, 220, 90],
+};
+
+// An area about to go off, as an outline that fills up, or one that keeps
+// doing something.
 export class ZoneActor extends ex.Actor {
   private progress = 0;
 
@@ -220,14 +304,28 @@ export class ZoneActor extends ex.Actor {
       collisionType: ex.CollisionType.PreventCollision,
       z: 4,
     });
-    const color = ZONE_COLORS[zone.team];
+    const rgb = ZONE_LOOKS[zone.look];
+    const color = rgb ? ex.Color.fromRGB(...rgb) : ZONE_COLORS[zone.team];
     const fill = color.clone();
     fill.a = 0.25;
+    const center = ex.vec(0, 0);
     this.graphics.onPostDraw = (ctx) => {
-      ctx.drawCircle(ex.vec(0, 0), zone.radius, ex.Color.Transparent, color, 1);
+      if (zone.look === "trap") {
+        // jaws
+        ctx.drawCircle(center, 6, ex.Color.Transparent, TRAP, 1.5);
+        for (const x of [-4, 0, 4]) {
+          ctx.drawLine(ex.vec(x, -3), ex.vec(x, 3), TRAP, 1);
+        }
+        return;
+      }
+      if (zone.look === "spin") {
+        return;
+      }
+      ctx.drawCircle(center, zone.radius, ex.Color.Transparent, color, 1);
+      const size = zone.repeat ? 1 : this.progress;
       ctx.drawCircle(
-        ex.vec(0, 0),
-        zone.radius * this.progress,
+        center,
+        zone.radius * size,
         fill,
         ex.Color.Transparent,
         0
@@ -236,6 +334,7 @@ export class ZoneActor extends ex.Actor {
   }
 
   sync(zone: Zone, tick: number) {
+    this.pos = ex.vec(zone.pos.x, zone.pos.y);
     this.progress = Math.min(
       1,
       (tick - zone.createdTick) / (zone.detonateTick - zone.createdTick)
@@ -301,36 +400,57 @@ export class ExplosionActor extends ex.Actor {
   }
 }
 
+// in ms
+const FLOATING_TEXT_LIFE = 1000;
+
 // Text that drifts up and fades, like "+21" gold.
 export class FloatingText extends ex.Actor {
   private life = 0;
 
-  constructor(pos: { x: number; y: number }, text: string, color: ex.Color) {
+  constructor(
+    pos: { x: number; y: number },
+    text: string,
+    color: ex.Color,
+    size = 8
+  ) {
     super({
       pos: ex.vec(pos.x, pos.y - 10),
       collisionType: ex.CollisionType.PreventCollision,
       z: 40,
     });
-    this.graphics.use(
+    const layer = (style: ex.FontOptions & ex.GraphicOptions & ex.RasterOptions) =>
       new ex.Text({
         text,
         font: new ex.Font({
-          size: 8,
+          size,
           unit: ex.FontUnit.Px,
-          color,
+          bold: true,
           textAlign: ex.TextAlign.Center,
-          shadow: { offset: ex.vec(0.5, 0.5), color: ex.Color.Black },
           quality: 4,
+          // the same for both layers, so that they line up
+          padding: 3,
+          ...style,
         }),
-      })
-    );
+      });
+    // a font's own outline covers its fill, so the fill goes on top
+    const outline = layer({
+      color: ex.Color.Black,
+      strokeColor: ex.Color.Black,
+      lineWidth: 1.5,
+    });
+    const fill = layer({ color });
+    this.graphics.forceOnScreen = true;
+    this.graphics.onPostDraw = (ctx) => {
+      ctx.opacity = Math.min(1, 2 - (2 * this.life) / FLOATING_TEXT_LIFE);
+      outline.draw(ctx, 0, 0);
+      fill.draw(ctx, 0, 0);
+    };
   }
 
   override onPreUpdate(_engine: ex.Engine, elapsed: number) {
     this.life += elapsed;
     this.pos = this.pos.add(ex.vec(0, (-12 * elapsed) / 1000));
-    this.graphics.opacity = Math.max(0, 1 - this.life / 1000);
-    if (this.life >= 1000) {
+    if (this.life >= FLOATING_TEXT_LIFE) {
       this.kill();
     }
   }

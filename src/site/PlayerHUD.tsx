@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import "./hud.css";
-import { EndScreen, Items, Meter, Minimap, Shop } from "./HudParts";
+import { Announcer, EndScreen, Items, Meter, Minimap, MuteButton, Shop } from "./HudParts";
 import type { MainLevel } from "./MainLevel";
 import { useTouch } from "./touch";
 import { TouchHUD } from "./TouchHUD";
 import { AbilityHud } from "./view/hud";
-import { ABILITY_ICONS, formatTime, preventFocus } from "./view/hudText";
+import { formatTime, preventFocus } from "./view/hudText";
 import { CHAMPION_FACESETS } from "./view/sprites";
 
 function AbilityButton({
@@ -40,7 +40,7 @@ function AbilityButton({
           ability.rank > 0 ? ` Costs ${ability.manaCost} mana.` : ""
         }`}
       >
-        <i className={ABILITY_ICONS[ability.slot]}></i>
+        <i className={ability.icon}></i>
         <span className="key">{key}</span>
         {ability.rank > 0 && <span className="cost">{ability.manaCost}</span>}
         {ability.cooldown > 0 && (
@@ -183,6 +183,7 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
             >
               Shop (P)
             </button>
+            <MuteButton />
             {hud.canRecall && (
               <button onMouseDown={preventFocus} onClick={() => level.recall()}>
                 Recall (B)
@@ -192,6 +193,7 @@ export function PlayerHUD({ level }: { level: MainLevel }) {
         </div>
       </div>
 
+      <Announcer hud={hud} />
       <Minimap level={level} />
       {hud.shopOpen && <Shop hud={hud} level={level} />}
       {hud.winner && <EndScreen hud={hud} level={level} />}

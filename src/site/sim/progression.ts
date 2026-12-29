@@ -94,6 +94,7 @@ export function grantGold(
   events: SimEvent[]
 ) {
   champ.gold += amount;
+  champ.stats.gold += amount;
   events.push({ type: "gold", unitId: champ.id, amount, pos: { ...pos } });
 }
 

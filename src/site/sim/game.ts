@@ -1,6 +1,7 @@
 import { NEXUS, RELIC, TURRET, WAVES } from "./constants";
 import { lanesOf, MapData, StructurePlacement } from "./mapData";
 import {
+  BotLevel,
   ChampionName,
   GameState,
   Lane,
@@ -18,6 +19,7 @@ export interface PlayerSetup {
   playerId: PlayerId;
   team: Team;
   champion: ChampionName;
+  bot: BotLevel | null;
 }
 
 function findStructure(
@@ -113,7 +115,13 @@ export function createGame(map: MapData, players: PlayerSetup[]): GameState {
   }
 
   for (const player of players) {
-    spawnChampion(state, player.playerId, player.team, player.champion);
+    spawnChampion(
+      state,
+      player.playerId,
+      player.team,
+      player.champion,
+      player.bot
+    );
   }
 
   return state;

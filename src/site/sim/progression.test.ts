@@ -250,8 +250,8 @@ describe("bots", () => {
   function botGame() {
     const map = testMap();
     const state = createGame(map, [
-      { playerId: 0, team: "blue", champion: "cavegirl2" },
-      { playerId: 1, team: "red", champion: "caveman2" },
+      { playerId: 0, team: "blue", champion: "cavegirl2", bot: null },
+      { playerId: 1, team: "red", champion: "caveman2", bot: null },
     ]);
     return { state, map };
   }

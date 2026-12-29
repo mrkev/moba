@@ -2,7 +2,7 @@ import { abilityDef } from "./abilities";
 import { inAttackRange } from "./combat";
 import { AbilitySlot, Champion, GameState, Unit } from "./types";
 import { add, distance, isZero, normalize, scale, Vec } from "./vec";
-import { canAttack, edgeDistance, getUnit, isAlive } from "./world";
+import { canAttack, edgeDistance, getUnit, isAlive, isHidden } from "./world";
 
 // Picks targets for players who don't have a cursor. This only chooses which
 // commands to send; the simulation doesn't use it.
@@ -64,6 +64,7 @@ export function quickCastAim(
       u.team !== champ.team &&
       u.kind !== "structure" &&
       isAlive(u) &&
+      !isHidden(u) &&
       distance(u.pos, champ.pos) <= def.range
   );
   const target =

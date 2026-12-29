@@ -138,7 +138,7 @@ export function singleLaneMap(): MapData {
 
 export function newGame(map = testMap()) {
   const state = createGame(map, [
-    { playerId: 0, team: "blue", champion: "cavegirl2" },
+    { playerId: 0, team: "blue", champion: "cavegirl2", bot: null },
   ]);
   // no minion waves unless a test asks for them
   state.nextWaveTick = Infinity;

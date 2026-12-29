@@ -5,9 +5,10 @@ import { SIM_OBJECT_CLASSES } from "./view/tiledMapData";
 export interface GameMap {
   tiled: TiledResource;
   rules: Rules;
+  snow: boolean;
 }
 
-function gameMap(path: string, rules: Rules): GameMap {
+function gameMap(path: string, rules: Rules, snow = false): GameMap {
   return {
     tiled: new TiledResource(path, {
       useTilemapCameraStrategy: true,
@@ -18,6 +19,7 @@ function gameMap(path: string, rules: Rules): GameMap {
       ),
     }),
     rules,
+    snow,
   };
 }
 
@@ -25,7 +27,7 @@ export const MAPS = {
   // three lanes and a jungle
   rift: gameMap("./assets/rift/rift.tmx", RIFT_RULES),
   // one lane, over the ice
-  abyss: gameMap("./assets/rift/abyss.tmx", ABYSS_RULES),
+  abyss: gameMap("./assets/rift/abyss.tmx", ABYSS_RULES, true),
 };
 
 // The map being played; the others aren't loaded.

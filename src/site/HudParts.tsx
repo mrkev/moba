@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { audio, useMuted } from "./audio";
 import type { MainLevel } from "./MainLevel";
 import { ITEM_IDS, ITEMS } from "./sim/items";
 import { useTouch } from "./touch";
@@ -164,5 +165,33 @@ export function EndScreen({ hud, level }: { hud: HudState; level: MainLevel }) {
         <button onClick={() => level.restart()}>Play again</button>
       </div>
     </div>
+  );
+}
+
+// "First blood!" and the like
+export function Announcer({ hud }: { hud: HudState }) {
+  const { announcement } = hud;
+  return announcement ? (
+    <div
+      key={announcement.id}
+      role="status"
+      className={`hud-announcement ${announcement.tone}`}
+    >
+      {announcement.text}
+    </div>
+  ) : null;
+}
+
+export function MuteButton() {
+  const muted = useMuted();
+  return (
+    <button
+      aria-label={muted ? "Turn sound on" : "Turn sound off"}
+      title={muted ? "Turn sound on" : "Turn sound off"}
+      onMouseDown={preventFocus}
+      onClick={() => audio.toggleMuted()}
+    >
+      <i className={muted ? "ri-volume-mute-line" : "ri-volume-up-line"}></i>
+    </button>
   );
 }

@@ -1,4 +1,5 @@
 import * as ex from "excalibur";
+import { audio } from "./audio";
 import { loader } from "./excalibur";
 import { MainLevel } from "./MainLevel";
 import { BotMatch, NO_SELECTION, Selection, setup } from "./match";
@@ -30,6 +31,11 @@ export type AppState =
 const BUILD = new URL(import.meta.url).pathname.split("/").pop() ?? "";
 
 const TITLE = "MOBA";
+
+function botSetup(champion: ChampionName) {
+  const [player, bot] = setup([champion, randomChampion(champion)]);
+  return [player, { ...bot, bot: "normal" as const }];
+}
 
 function randomChampion(except: ChampionName | null = null): ChampionName {
   const options = CHAMPION_NAMES.filter((name) => name !== except);
@@ -64,6 +70,11 @@ export class GameApp {
 
   private setState(state: AppState) {
     this.state = state;
+    const playing =
+      state.mode === "bot"
+        ? state.playing
+        : state.mode === "online" && state.session.status === "playing";
+    audio.playMusic(playing ? "battle" : "menu");
     this.listeners.forEach((listener) => listener());
   }
 
@@ -107,7 +118,7 @@ export class GameApp {
     // the bot is always ready
     this.setState({ mode: "bot", own, playing: true });
     this.level.startMatch(
-      new BotMatch(setup([own.champion, randomChampion(own.champion)]), () =>
+      new BotMatch(botSetup(own.champion), () =>
         this.setState({
           mode: "bot",
           own: { ...own, ready: false },

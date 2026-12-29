@@ -1,10 +1,10 @@
 import { CSSProperties, PointerEvent, useEffect, useRef, useState } from "react";
-import { EndScreen, Meter, Minimap, Shop } from "./HudParts";
+import { Announcer, EndScreen, Meter, Minimap, MuteButton, Shop } from "./HudParts";
 import type { MainLevel } from "./MainLevel";
 import { Vec } from "./sim/vec";
 import "./touch.css";
 import { AbilityHud, HudState } from "./view/hud";
-import { ABILITY_ICONS, formatTime } from "./view/hudText";
+import { formatTime } from "./view/hudText";
 
 // All in CSS px.
 const STICK_RADIUS = 48;
@@ -216,7 +216,7 @@ function AbilityButton({
       }}
       onPointerCancel={finish}
     >
-      <i className={ABILITY_ICONS[slot]}></i>
+      <i className={ability.icon}></i>
       {ability.cooldown > 0 && (
         <span className="cooldown">{Math.ceil(ability.cooldown)}</span>
       )}
@@ -369,12 +369,14 @@ export function TouchHUD({
               {s.kills}/{s.deaths}
             </span>
           ))}
+          <MuteButton />
           <FullscreenButton />
         </div>
       </div>
       {hud.dead && (
         <div className="touch-respawn">Back in {hud.respawnIn}</div>
       )}
+      <Announcer hud={hud} />
       <Actions hud={hud} level={level} />
       {hud.shopOpen && <Shop hud={hud} level={level} />}
       {hud.winner && <EndScreen hud={hud} level={level} />}
